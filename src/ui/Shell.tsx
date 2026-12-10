@@ -558,9 +558,9 @@ function Sidebar({
               data-nav
               aria-current={active ? "page" : undefined}
               onClick={() => onSelect(n.id)}
-              style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, height: 32, flex: "none", marginTop: n.id === "settings" ? "auto" : 0, padding: "0 8px", border: 0, borderRadius: 6, color: active ? "var(--text)" : "var(--text-2)", textAlign: "left", cursor: "pointer" }}
+              style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, height: 32, flex: "none", marginTop: n.id === "settings" ? "auto" : 0, padding: "0 8px", border: 0, borderRadius: 6, color: "var(--text)", textAlign: "left", cursor: "pointer" }}
             >
-              <span style={{ display: "flex" }}>{n.icon}</span>
+              <span data-nav-icon style={{ display: "flex" }}>{n.icon}</span>
               <span style={{ flex: 1 }}>{n.label}</span>
               {hot && <AiLive until={aiUntil} />}
             </button>

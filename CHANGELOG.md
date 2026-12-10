@@ -3,6 +3,12 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.38 - 2026-12-10
+
+### Changed
+- Grey text in the dark theme is neutral instead of slightly beige, so it matches the grey surfaces.
+- Sidebar and Settings navigation show every label in full text colour; only the icon of an inactive item is dimmed.
+
 ## 0.2.37 - 2026-12-10
 
 ### Added

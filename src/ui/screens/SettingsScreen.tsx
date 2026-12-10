@@ -1174,7 +1174,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
             const active = !q && page === n;
             const dim = !!q && !pagesWithHits.has(n);
             return (
-              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={{ height: 32, flex: "none", padding: "0 10px", border: 0, borderRadius: 6, background: active ? "var(--sel)" : undefined, color: dim ? "var(--text-3)" : active ? "var(--text)" : "var(--text-2)", textAlign: "left", cursor: "pointer" }}>{n}</button>
+              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={{ height: 32, flex: "none", padding: "0 10px", border: 0, borderRadius: 6, background: active ? "var(--sel)" : undefined, color: dim ? "var(--text-3)" : "var(--text)", textAlign: "left", cursor: "pointer" }}>{n}</button>
             );
           })}
         </nav>

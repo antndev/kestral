@@ -298,7 +298,14 @@ button[data-nav]:active:not(:disabled):not([data-no-press]) {
 }
 [data-nav]:hover:not([aria-current]) {
   background: color-mix(in srgb, var(--sel) 55%, transparent);
-  color: var(--text) !important;
+}
+[data-nav-icon] {
+  color: var(--text-2);
+  transition: color calc(120ms * var(--anim-scale, 1));
+}
+[data-nav][aria-current] [data-nav-icon],
+[data-nav]:hover [data-nav-icon] {
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {
