@@ -4,13 +4,13 @@ import { readText as clipRead, writeText as clipWrite } from "@tauri-apps/plugin
 import * as api from "../../api";
 import type { AuthMethod, Host, Identity, KeyAlgorithm, SecretKind, SecretMeta } from "../../api";
 import { IS_MAC, MONO, cleanText, errText } from "../mock";
-import { CheckIcon, CopyIcon, DownloadIcon, KeyIcon, LockIcon, PlusIcon, RefreshIcon, ShieldIcon, WarningIcon } from "../icons";
+import { CheckIcon, CopyIcon, DownloadIcon, KeyIcon, LockIcon, PlusIcon, RefreshIcon, ShieldIcon, TrashIcon, WarningIcon } from "../icons";
 import { Overlay, useModalLayer } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
 import { SegGroup, segItem } from "../SegGroup";
-import { AddButton, ListFilter, ListHead, ScreenHeader, useAlive, useNotice } from "../kit";
+import { AddButton, Block, Blocks, DetailHead, EditFooter, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, arrowNav, useAlive, useLeave, useNotice, whenLeft } from "../kit";
 import type { Notice } from "../kit";
-import { ItemMenu, Menu, MoreButton, useMenu } from "../Menu";
+import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import type { MenuState } from "../Menu";
 import { Select } from "../Select";
 
@@ -264,9 +264,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
   const pending = useRef(new Set<string>());
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [dialog, setDialog] = useState<"generate" | "import" | null>(null);
-  const [addAt, setAddAt] = useState<HTMLElement | null>(null);
-  const [adding, setAdding] = useState<"password" | "identity" | null>(null);
+  const [newKey, setNewKey] = useState(false);
   const [notice, setNotice] = useNotice();
   const keyMenu = useMenu();
 
@@ -426,16 +424,17 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
     setTab("keys");
   }, []);
 
-  const added = useCallback(
-    async (id: string) => {
-      setDialog(null);
+  const keyAdded = async (id: string) => {
+    setFilter("");
+    await refresh(() => id);
+    setNewKey(false);
+    notify();
+  };
+  const startNewKey = () =>
+    whenLeft(() => {
       setFilter("");
-      setTab("keys");
-      await refresh(() => id);
-      notify();
-    },
-    [refresh, notify],
-  );
+      setNewKey(true);
+    });
 
   const hasKeys = keys.length > 0;
   const hostCount = (id: string) => new Set([...usedBy(id), ...forwardedTo(id)].map((h) => h.id)).size;
@@ -456,10 +455,12 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
                 key={t}
                 type="button"
                 aria-pressed={tab === t}
-                onClick={() => {
-                  setTab(t);
-                  setNotice(null);
-                }}
+                onClick={() =>
+                  whenLeft(() => {
+                    setTab(t);
+                    setNotice(null);
+                  })
+                }
                 style={segItem(tab === t)}
               >
                 {label}
@@ -467,18 +468,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             ))}
           </SegGroup>
         <StatusText notice={notice} style={{ flex: "1 1 0", textAlign: "right" }} />
-        {tab === "passwords" && passwords.length > 0 && (
-          <button type="button" onClick={() => setAdding("password")} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New password
-          </button>
-        )}
-        {tab === "identities" && identities.length > 0 && (
-          <button type="button" onClick={() => setAdding("identity")} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New identity
-          </button>
-        )}
       </ScreenHeader>
 
       {secrets === null ? (
@@ -492,63 +481,62 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             "Loading…"
           )}
         </div>
-      ) : tab === "keys" && !hasKeys ? (
+      ) : tab === "keys" && !hasKeys && !newKey ? (
         <Empty icon={<KeyIcon size={20} />} text="No SSH keys yet">
           {loadErr && <p style={errLine}>Could not refresh: {loadErr}</p>}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" onClick={() => setDialog("generate")} style={primaryBtn}>
-              <PlusIcon size={14} sw={1.75} />
-              Generate key
-            </button>
-            <button type="button" onClick={() => setDialog("import")} style={pageBtn}>Import</button>
-          </div>
+          <button type="button" onClick={startNewKey} style={primaryBtn}>
+            <PlusIcon size={14} sw={1.75} />
+            New key
+          </button>
         </Empty>
       ) : tab === "keys" ? (
-        <div style={{ display: "flex", flexWrap: "wrap", flex: 1, minHeight: 0, borderTop: "1px solid var(--line)", overflow: "auto" }}>
-          <div style={{ flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>
-            <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter keys" />} add={<AddButton label="New key" onClick={(e) => setAddAt(e.currentTarget)} />} />
-            {addAt && (
-              <Menu
-                anchor={{ el: addAt }}
-                label="New key"
-                align="start"
-                items={[
-                  { label: "Generate key…", onSelect: () => setDialog("generate") },
-                  { label: "Import key…", onSelect: () => setDialog("import") },
-                ]}
-                onClose={() => setAddAt(null)}
-              />
-            )}
-            {loadErr && <p style={{ ...errLine, margin: "0 8px" }}>Could not refresh: {loadErr}</p>}
-            {filtered.length === 0 ? (
-              <p style={{ margin: "8px", fontSize: 12, color: "var(--text-2)" }}>No keys match “{filter.trim()}”.</p>
+        <div style={paneTop}>
+          <SplitView
+            detailLabel="Key details"
+            list={
+              <>
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter keys" />} add={<AddButton label="New key" onClick={startNewKey} />} />
+                {loadErr && <p style={{ ...errLine, margin: "0 8px" }}>Could not refresh: {loadErr}</p>}
+                {filter.trim() && filtered.length === 0 && <p style={noMatch}>No keys match “{filter.trim()}”.</p>}
+                <KeyList
+                  keys={filtered}
+                  info={info}
+                  sel={newKey ? null : sel}
+                  onSelect={(id) =>
+                    whenLeft(() => {
+                      setNewKey(false);
+                      setSel(id);
+                    })
+                  }
+                  hostCount={hostCount}
+                  menu={keyMenu}
+                />
+              </>
+            }
+          >
+            {newKey ? (
+              <NewKey taken={allIds} onCancel={() => setNewKey(false)} onDone={keyAdded} />
             ) : (
-              <KeyList keys={filtered} info={info} sel={sel} onSelect={setSel} hostCount={hostCount} menu={keyMenu} />
+              current && (
+                <KeyDetail
+                  key={current.id}
+                  secret={current}
+                  info={info[current.id]}
+                  hosts={p.hosts}
+                  usedBy={usedBy(current.id)}
+                  identitiesUsing={identitiesUsing(current.id)}
+                  forwardedTo={forwardedTo(current.id)}
+                  takenIds={allIds.filter((i) => i !== current.id)}
+                  onRename={(next) => renameSecret(current.id, next)}
+                  onShowIdentities={() => setTab("identities")}
+                  onDelete={() => deleteSecret(current.id)}
+                  onRetry={() => retryKey(current.id)}
+                  onEditHost={p.onEditHost}
+                  menu={keyMenu}
+                />
+              )
             )}
-          </div>
-
-          <section aria-label="Key details" style={{ flex: "999 1 480px", minWidth: 0, padding: "24px 28px", overflow: "auto", boxSizing: "border-box" }}>
-            {current && (
-              <div style={{ width: "100%", maxWidth: 760, display: "flex", flexDirection: "column", gap: 22 }}>
-              <KeyDetail
-                key={current.id}
-                secret={current}
-                info={info[current.id]}
-                hosts={p.hosts}
-                usedBy={usedBy(current.id)}
-                identitiesUsing={identitiesUsing(current.id)}
-                forwardedTo={forwardedTo(current.id)}
-                takenIds={allIds.filter((i) => i !== current.id)}
-                onRename={(next) => renameSecret(current.id, next)}
-                onShowIdentities={() => setTab("identities")}
-                onDelete={() => deleteSecret(current.id)}
-                onRetry={() => retryKey(current.id)}
-                onEditHost={p.onEditHost}
-                menu={keyMenu}
-              />
-              </div>
-            )}
-          </section>
+          </SplitView>
         </div>
       ) : tab === "passwords" ? (
         <PasswordsTab
@@ -556,9 +544,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
           passwords={passwords}
           identities={identities}
           allIds={allIds}
-          adding={adding === "password"}
-          onAddEnd={() => setAdding(null)}
-          onAdd={() => setAdding("password")}
           onNotice={setNotice}
           onShowIdentities={() => setTab("identities")}
           onEditHost={p.onEditHost}
@@ -576,9 +561,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
           passwords={passwords}
           identities={identities}
           allIds={allIds}
-          adding={adding === "identity"}
-          onAddEnd={() => setAdding(null)}
-          onAdd={() => setAdding("identity")}
           onNotice={setNotice}
           onShowKey={showKey}
           onShowPasswords={() => setTab("passwords")}
@@ -592,8 +574,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
         <AgentTab hosts={p.hosts} secrets={secrets} identities={identities} info={info} onShowKey={showKey} onEditHost={p.onEditHost} />
       )}
 
-      {dialog === "generate" && <GenerateDialog taken={allIds} onClose={() => setDialog(null)} onDone={added} />}
-      {dialog === "import" && <ImportDialog taken={allIds} onClose={() => setDialog(null)} onDone={added} />}
     </main>
   );
 }
@@ -1031,34 +1011,63 @@ function Empty(p: { icon: ReactNode; text: string; children?: ReactNode }) {
   );
 }
 
-const tablePane: CSSProperties = { flex: 1, minHeight: 0, overflow: "auto", borderTop: "1px solid var(--line)", padding: "12px 28px 24px" };
+const paneTop: CSSProperties = { flex: 1, minHeight: 0, display: "flex", borderTop: "1px solid var(--line)" };
+const noMatch: CSSProperties = { margin: 8, fontSize: 12, color: "var(--text-2)" };
+const formGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16 };
+const hint: CSSProperties = { margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" };
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-type AddProps = { adding: boolean; onAdd(): void; onAddEnd(): void; onNotice(n: Notice): void };
+type Mode = "view" | "edit" | "new";
 
-function PasswordsTab(
-  p: AddProps & {
-    hosts: Host[];
-    passwords: SecretMeta[];
-    identities: Identity[];
-    allIds: string[];
-    onShowIdentities(): void;
-    onEditHost?(h: Host): void;
-    onDelete(id: string): Promise<void>;
-    onChanged(): Promise<void>;
-  },
-) {
+function UsedBy(p: { hosts: Host[]; identities: Identity[]; onEditHost?(h: Host): void; onShowIdentities?(): void }) {
+  if (p.hosts.length === 0 && p.identities.length === 0) return <p style={{ margin: 0, color: "var(--text-3)" }}>Not used by any host</p>;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {p.hosts.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
+      {p.identities.map((i) => (
+        <button key={i.id} type="button" onClick={p.onShowIdentities} title="Show identities" style={{ ...chip, cursor: "pointer" }}>
+          <ShieldIcon size={12} />
+          {i.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function usage(hosts: number, identities: number): string {
+  const parts = [hosts > 0 ? plural(hosts, "host") : "", identities > 0 ? (identities === 1 ? "1 identity" : `${identities} identities`) : ""].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "unused";
+}
+
+function PasswordsTab(p: {
+  hosts: Host[];
+  passwords: SecretMeta[];
+  identities: Identity[];
+  allIds: string[];
+  onNotice(n: Notice): void;
+  onShowIdentities(): void;
+  onEditHost?(h: Host): void;
+  onDelete(id: string): Promise<void>;
+  onChanged(): Promise<void>;
+}) {
   const alive = useAlive();
-  const [editing, setEditing] = useState<SecretMeta | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("view");
+  const [filter, setFilter] = useState("");
   const [toDelete, setToDelete] = useState<SecretMeta | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const menu = useMenu();
 
   const hosts = useMemo(() => [...p.hosts].sort(byName), [p.hosts]);
   const usersOf = (id: string) => hosts.filter((h) => secretOf(h.auth, p.identities) === id);
   const identitiesOf = (id: string) => p.identities.filter((i) => directSecret(i.auth) === id).sort(byName);
+  const q = filter.trim().toLowerCase();
+  const shown = q ? p.passwords.filter((s) => s.id.toLowerCase().includes(q)) : p.passwords;
+  const current = p.passwords.find((s) => s.id === sel) ?? p.passwords[0] ?? null;
 
   async function copyPassword(s: SecretMeta) {
     p.onNotice(null);
@@ -1073,73 +1082,99 @@ function PasswordsTab(
     }
   }
 
-  const dialog = editing ? { secret: editing } : p.adding ? { secret: null } : null;
-  const closeDialog = () => {
-    setEditing(null);
-    p.onAddEnd();
+  const select = (id: string) =>
+    whenLeft(() => {
+      setMode("view");
+      setSel(id);
+    });
+  const startNew = () =>
+    whenLeft(() => {
+      setFilter("");
+      setMode("new");
+    });
+  const backToView = () => {
+    setMode("view");
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
+  const saved = async (id: string) => {
+    await p.onChanged();
+    if (!alive.current) return;
+    setSel(id);
+    backToView();
   };
   const deleteUsers = toDelete ? usersOf(toDelete.id) : [];
   const deleteIdentities = toDelete ? identitiesOf(toDelete.id) : [];
 
   return (
     <>
-      {p.passwords.length === 0 ? (
+      {p.passwords.length === 0 && mode !== "new" ? (
         <Empty icon={<LockIcon size={20} />} text="No passwords yet">
-          <button type="button" onClick={p.onAdd} style={primaryBtn}>
+          <button type="button" onClick={startNew} style={primaryBtn}>
             <PlusIcon size={14} sw={1.75} />
             New password
           </button>
         </Empty>
       ) : (
-        <div style={tablePane}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th scope="col" style={th}>Name</th>
-                <th scope="col" style={th}>Used by</th>
-                <th scope="col" style={{ width: 70, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.passwords.map((s) => {
-                const users = usersOf(s.id);
-                const idents = identitiesOf(s.id);
-                return (
-                  <tr key={s.id} data-reveal onContextMenu={(e) => menu.openAt(e, s.id)}>
-                    <td style={{ ...cell, height: 40 }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 500 }}>
-                        <span style={{ display: "flex", color: "var(--text-2)" }}><LockIcon size={14} /></span>
-                        <span style={{ overflowWrap: "anywhere" }}>{s.id}</span>
-                      </span>
-                    </td>
-                    <td style={cell}>
-                      {users.length === 0 && idents.length === 0 ? (
-                        <span style={{ color: "var(--text-3)" }}>Not used by any host</span>
-                      ) : (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "6px 0" }}>
-                          {users.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
-                          {idents.map((i) => (
-                            <button key={i.id} type="button" onClick={p.onShowIdentities} title="Show identities" style={{ ...chip, cursor: "pointer" }}>
-                              <ShieldIcon size={12} />
-                              {i.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ ...cell, padding: "0 8px" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
-                        <button type="button" aria-label={`Copy password ${s.id}`} title={copiedId === s.id ? "Copied" : "Copy password to the clipboard"} onClick={() => copyPassword(s)} style={{ ...iconBtn, color: copiedId === s.id ? "var(--ok)" : "var(--text-2)" }}>
-                          {copiedId === s.id ? <CheckIcon size={14} /> : <CopyIcon />}
+        <div style={paneTop}>
+          <SplitView
+            detailLabel="Password details"
+            list={
+              <>
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter passwords" />} add={<AddButton label="New password" onClick={startNew} />} />
+                {q && shown.length === 0 && <p style={noMatch}>No passwords match “{filter.trim()}”.</p>}
+                <List label="Passwords">
+                  {shown.map((s, i) => (
+                    <ListItem
+                      key={s.id}
+                      buttonRef={(el) => {
+                        if (el) itemRefs.current.set(s.id, el);
+                        else itemRefs.current.delete(s.id);
+                      }}
+                      icon={<LockIcon />}
+                      title={s.id}
+                      sub={usage(usersOf(s.id).length, identitiesOf(s.id).length)}
+                      selected={mode !== "new" && s.id === current?.id}
+                      onSelect={() => select(s.id)}
+                      onMenu={(e) => {
+                        if (mode !== "view") return;
+                        setSel(s.id);
+                        menu.openAt(e, s.id);
+                      }}
+                      onKeyDown={(e) => arrowNav(shown, i, e, select, (id) => itemRefs.current.get(id)?.focus())}
+                    />
+                  ))}
+                </List>
+              </>
+            }
+          >
+            {mode === "new" ? (
+              <PasswordForm secret={null} taken={p.allIds} onCancel={backToView} onDone={saved} />
+            ) : current && mode === "edit" ? (
+              <PasswordForm key={current.id} secret={current} taken={p.allIds} onCancel={backToView} onDone={saved} onDelete={() => setToDelete(current)} />
+            ) : (
+              current && (
+                <>
+                  <DetailHead
+                    title={current.id}
+                    sub={["Password", createdLabel(current.created_at)].filter(Boolean).join(", ")}
+                    actions={
+                      <>
+                        <button type="button" onClick={() => void copyPassword(current)} style={primaryBtn}>
+                          {copiedId === current.id ? <CheckIcon size={14} /> : <CopyIcon />}
+                          <Stable text={copiedId === current.id ? "Copied" : "Copy password"} alts={["Copy password", "Copied"]} />
                         </button>
-                        <MoreButton menu={menu} itemKey={s.id} label={`More actions for ${s.id}`} small hidden />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <button ref={editRef} type="button" onClick={() => setMode("edit")} style={pageBtn}>Edit</button>
+                        <MoreButton menu={menu} itemKey={current.id} label={`More actions for ${current.id}`} />
+                      </>
+                    }
+                  />
+                  <Block title="Used by">
+                    <UsedBy hosts={usersOf(current.id)} identities={identitiesOf(current.id)} onEditHost={p.onEditHost} onShowIdentities={p.onShowIdentities} />
+                  </Block>
+                </>
+              )
+            )}
+          </SplitView>
         </div>
       )}
       <ItemMenu
@@ -1150,30 +1185,21 @@ function PasswordsTab(
           if (!s) return [];
           return [
             !fromButton && { label: "Copy password", onSelect: () => copyPassword(s) },
-            { label: "Change…", onSelect: () => setEditing(s) },
+            !fromButton && { label: "Edit…", onSelect: () => setMode("edit") },
             null,
-            { label: "Delete", danger: true, onSelect: () => setToDelete(s) },
+            { label: "Delete password…", danger: true, onSelect: () => setToDelete(s) },
           ];
         }}
       />
-      {dialog && (
-        <PasswordDialog
-          secret={dialog.secret}
-          taken={p.allIds}
-          onClose={closeDialog}
-          onDone={async (msg) => {
-            closeDialog();
-            p.onNotice({ tone: "ok", text: msg });
-            await p.onChanged();
-          }}
-        />
-      )}
       {toDelete && (
         <RichConfirm
           title="Delete password"
           confirmLabel="Delete"
           busyLabel="Deleting…"
-          onConfirm={() => p.onDelete(toDelete.id)}
+          onConfirm={async () => {
+            await p.onDelete(toDelete.id);
+            if (alive.current) setMode("view");
+          }}
           onClose={() => setToDelete(null)}
           message={
             <>
@@ -1196,29 +1222,35 @@ function PasswordsTab(
   );
 }
 
-function IdentitiesTab(
-  p: AddProps & {
-    hosts: Host[];
-    secrets: SecretMeta[];
-    keys: SecretMeta[];
-    passwords: SecretMeta[];
-    identities: Identity[];
-    allIds: string[];
-    onShowKey(id: string): void;
-    onShowPasswords(): void;
-    onEditHost?(h: Host): void;
-    onChanged(): Promise<void>;
-  },
-) {
+function IdentitiesTab(p: {
+  hosts: Host[];
+  secrets: SecretMeta[];
+  keys: SecretMeta[];
+  passwords: SecretMeta[];
+  identities: Identity[];
+  allIds: string[];
+  onNotice(n: Notice): void;
+  onShowKey(id: string): void;
+  onShowPasswords(): void;
+  onEditHost?(h: Host): void;
+  onChanged(): Promise<void>;
+}) {
   const alive = useAlive();
-  const [editing, setEditing] = useState<Identity | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("view");
+  const [filter, setFilter] = useState("");
   const [toDelete, setToDelete] = useState<Identity | null>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const menu = useMenu();
 
   const hosts = useMemo(() => [...p.hosts].sort(byName), [p.hosts]);
   const identities = useMemo(() => [...p.identities].sort(byName), [p.identities]);
   const kindOf = (id: string) => p.secrets.find((s) => s.id === id)?.kind ?? null;
   const hostsOf = (id: string) => hosts.filter((h) => h.auth.kind === "identity" && h.auth.identity_id === id);
+  const q = filter.trim().toLowerCase();
+  const shown = q ? identities.filter((i) => [i.name, i.username, directSecret(i.auth) ?? ""].some((s) => s.toLowerCase().includes(q))) : identities;
+  const current = identities.find((i) => i.id === sel) ?? identities[0] ?? null;
 
   function credential(auth: DirectAuth): ReactNode {
     if (auth.kind === "agent") return <span>SSH agent on this computer</span>;
@@ -1250,95 +1282,131 @@ function IdentitiesTab(
     );
   }
 
-  const dialog = editing ? { identity: editing } : p.adding ? { identity: null } : null;
-  const closeDialog = () => {
-    setEditing(null);
-    p.onAddEnd();
+  const select = (id: string) =>
+    whenLeft(() => {
+      setMode("view");
+      setSel(id);
+    });
+  const startNew = () =>
+    whenLeft(() => {
+      setFilter("");
+      setMode("new");
+    });
+  const backToView = () => {
+    setMode("view");
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
+  const saved = async (id: string) => {
+    await p.onChanged();
+    if (!alive.current) return;
+    setSel(id);
+    backToView();
+  };
+  const deleteBlocked = (i: Identity) => {
+    const users = hostsOf(i.id);
+    return users.length > 0 ? `Used by ${names(users)}. Pick another sign-in method there first.` : undefined;
   };
 
   return (
     <>
-      {identities.length === 0 ? (
+      {identities.length === 0 && mode !== "new" ? (
         <Empty icon={<ShieldIcon size={20} />} text="No identities yet">
           <p style={{ margin: "-6px 0 0", maxWidth: 320, fontSize: 12, lineHeight: 1.5 }}>An identity is a user and credential that several hosts share.</p>
-          <button type="button" onClick={p.onAdd} style={primaryBtn}>
+          <button type="button" onClick={startNew} style={primaryBtn}>
             <PlusIcon size={14} sw={1.75} />
             New identity
           </button>
         </Empty>
       ) : (
-        <div style={tablePane}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th scope="col" style={th}>Name</th>
-                <th scope="col" style={th}>User</th>
-                <th scope="col" style={th}>Credential</th>
-                <th scope="col" style={th}>Used by</th>
-                <th scope="col" style={{ width: 42, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {identities.map((i) => {
-                const users = hostsOf(i.id);
-                return (
-                  <tr key={i.id} data-reveal onContextMenu={(e) => menu.openAt(e, i.id)}>
-                    <td style={{ ...cell, height: 40 }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 500 }}>
-                        <span style={{ display: "flex", color: "var(--text-2)" }}><ShieldIcon size={14} /></span>
-                        <span style={{ overflowWrap: "anywhere" }}>{i.name}</span>
-                      </span>
-                    </td>
-                    <td style={cell}>{i.username || <span style={{ color: "var(--text-3)" }}>host's user</span>}</td>
-                    <td style={cell}>{credential(i.auth)}</td>
-                    <td style={cell}>
-                      {users.length === 0 ? (
-                        <span style={{ color: "var(--text-3)" }}>Not used by any host</span>
-                      ) : (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "6px 0" }}>
-                          {users.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ ...cell, padding: "0 8px" }}>
-                      <MoreButton menu={menu} itemKey={i.id} label={`More actions for ${i.name}`} small hidden />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div style={paneTop}>
+          <SplitView
+            detailLabel="Identity details"
+            list={
+              <>
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter identities" />} add={<AddButton label="New identity" onClick={startNew} />} />
+                {q && shown.length === 0 && <p style={noMatch}>No identities match “{filter.trim()}”.</p>}
+                <List label="Identities">
+                  {shown.map((i, n) => (
+                    <ListItem
+                      key={i.id}
+                      buttonRef={(el) => {
+                        if (el) itemRefs.current.set(i.id, el);
+                        else itemRefs.current.delete(i.id);
+                      }}
+                      icon={<ShieldIcon />}
+                      title={i.name}
+                      sub={[i.username || "host's user", i.auth.kind === "agent" ? "SSH agent" : i.auth.secret_id].join(" · ")}
+                      selected={mode !== "new" && i.id === current?.id}
+                      onSelect={() => select(i.id)}
+                      onMenu={(e) => {
+                        if (mode !== "view") return;
+                        setSel(i.id);
+                        menu.openAt(e, i.id);
+                      }}
+                      onKeyDown={(e) => arrowNav(shown, n, e, select, (id) => itemRefs.current.get(id)?.focus())}
+                    />
+                  ))}
+                </List>
+              </>
+            }
+          >
+            {mode === "new" ? (
+              <IdentityForm identity={null} identities={p.identities} keys={p.keys} passwords={p.passwords} allIds={p.allIds} onCancel={backToView} onDone={saved} />
+            ) : current && mode === "edit" ? (
+              <IdentityForm
+                key={current.id}
+                identity={current}
+                identities={p.identities}
+                keys={p.keys}
+                passwords={p.passwords}
+                allIds={p.allIds}
+                onCancel={backToView}
+                onDone={saved}
+                onDelete={() => setToDelete(current)}
+                deleteBlocked={deleteBlocked(current)}
+              />
+            ) : (
+              current && (
+                <>
+                  <DetailHead
+                    title={current.name}
+                    sub={current.auth.kind === "agent" ? "Signs in with the SSH agent" : `Signs in with ${current.auth.kind === "key" ? "the key" : "the password"} ${current.auth.secret_id}`}
+                    actions={
+                      <>
+                        <button ref={editRef} type="button" onClick={() => setMode("edit")} style={pageBtn}>Edit</button>
+                        <MoreButton menu={menu} itemKey={current.id} label={`More actions for ${current.name}`} />
+                      </>
+                    }
+                  />
+                  <Blocks>
+                    <Block title="Sign in">
+                      <Facts
+                        rows={[
+                          ["User", current.username || <span style={{ color: "var(--text-3)" }}>Each host's own user</span>],
+                          [current.auth.kind === "key" ? "Key" : current.auth.kind === "password" ? "Password" : "Agent", credential(current.auth)],
+                        ]}
+                      />
+                    </Block>
+                    <Block title="Used by">
+                      <UsedBy hosts={hostsOf(current.id)} identities={[]} onEditHost={p.onEditHost} />
+                    </Block>
+                  </Blocks>
+                </>
+              )
+            )}
+          </SplitView>
         </div>
       )}
       <ItemMenu
         menu={menu}
         label="Identity actions"
-        items={(key) => {
+        items={(key, fromButton) => {
           const i = identities.find((x) => x.id === key);
           if (!i) return [];
-          const users = hostsOf(i.id);
-          return [
-            { label: "Edit…", onSelect: () => setEditing(i) },
-            null,
-            { label: "Delete", danger: true, disabled: users.length > 0, title: users.length > 0 ? `Used by ${names(users)}. Pick another sign-in method there first.` : undefined, onSelect: () => setToDelete(i) },
-          ];
+          const blocked = deleteBlocked(i);
+          return [!fromButton && { label: "Edit…", onSelect: () => setMode("edit") }, null, { label: "Delete identity…", danger: true, disabled: !!blocked, title: blocked, onSelect: () => setToDelete(i) }];
         }}
       />
-      {dialog && (
-        <IdentityDialog
-          identity={dialog.identity}
-          identities={p.identities}
-          keys={p.keys}
-          passwords={p.passwords}
-          allIds={p.allIds}
-          onClose={closeDialog}
-          onDone={async (msg) => {
-            closeDialog();
-            p.onNotice({ tone: "ok", text: msg });
-            await p.onChanged();
-          }}
-        />
-      )}
       {toDelete && (
         <RichConfirm
           title="Delete identity"
@@ -1346,7 +1414,7 @@ function IdentitiesTab(
           busyLabel="Deleting…"
           onConfirm={async () => {
             await api.identityRemove(toDelete.id);
-            if (alive.current) p.onNotice({ tone: "ok", text: `Deleted ${toDelete.name}.` });
+            if (alive.current) setMode("view");
             await p.onChanged();
           }}
           onClose={() => setToDelete(null)}
@@ -1636,6 +1704,89 @@ function CancelButton({ onClick, disabled, label = "Cancel", btnRef }: { onClick
   return <button ref={btnRef} type="button" onClick={onClick} disabled={disabled} style={{ ...pageBtn, padding: "0 14px", ...disabledLook(!!disabled) }}><Stable text={label} alts={["Cancel", "Close"]} /></button>;
 }
 
+function FormFrame(p: {
+  inline?: boolean;
+  title: string;
+  head?: ReactNode;
+  intro?: ReactNode;
+  width?: number;
+  dirty: boolean;
+  busy: boolean;
+  err: string;
+  label: string;
+  busyLabel: string;
+  canSubmit: boolean;
+  submitTitle?: string;
+  left?: ReactNode;
+  onCancel(): void;
+  onSubmit(): void;
+  onLeave(): Promise<boolean>;
+  children: ReactNode;
+}) {
+  useLeave(!!p.inline && p.onLeave);
+  const off = p.busy || !p.canSubmit;
+  const primary = (
+    <button type="submit" disabled={off} title={p.submitTitle} style={{ ...primaryBtn, ...(p.inline ? null : { padding: "0 16px" }), ...disabledLook(off) }}>
+      <Stable text={p.busy ? p.busyLabel : p.label} alts={[p.label, p.busyLabel]} />
+    </button>
+  );
+  const form = (children: ReactNode, footer: ReactNode) => (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        p.onSubmit();
+      }}
+      noValidate
+      aria-label={p.title}
+      style={{ display: "flex", flexDirection: "column", gap: p.inline ? 22 : 14 }}
+    >
+      {children}
+      {footer}
+    </form>
+  );
+  if (p.inline) {
+    return form(
+      <>
+        <DetailHead title={p.title} />
+        {p.head}
+        {p.children}
+      </>,
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <p role="alert" title={p.err || undefined} style={{ ...oneLine, margin: 0, height: 18, fontSize: 12, lineHeight: "18px", color: "var(--err)" }}>{p.err}</p>
+        <EditFooter left={p.left}>
+          <button type="button" onClick={p.onCancel} disabled={p.busy} style={{ ...pageBtn, ...disabledLook(p.busy) }}>Cancel</button>
+          {primary}
+        </EditFooter>
+      </div>,
+    );
+  }
+  return (
+    <Modal label={p.title} onClose={() => !p.busy && p.onCancel()} dirty={p.dirty} width={p.width}>
+      <div>
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{p.title}</h2>
+        {p.intro && <p style={{ margin: "6px 0 0", color: "var(--text-2)", lineHeight: 1.5 }}>{p.intro}</p>}
+      </div>
+      {form(p.children, <Actions err={p.err} primary={primary} cancel={<CancelButton onClick={p.onCancel} disabled={p.busy} />} />)}
+    </Modal>
+  );
+}
+
+function NewKey(p: { taken: string[]; onCancel(): void; onDone(id: string): Promise<void> }) {
+  const [method, setMethod] = useState<"generate" | "import">("generate");
+  const headRef = useRef<HTMLDivElement>(null);
+  const switched = useRef(false);
+  useEffect(() => {
+    if (switched.current) headRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    switched.current = true;
+  }, [method]);
+  const head = (
+    <div ref={headRef}>
+      <Segmented<"generate" | "import"> label="How to add the key" value={method} options={[{ id: "generate", label: "Generate" }, { id: "import", label: "Import" }]} onChange={setMethod} />
+    </div>
+  );
+  return method === "generate" ? <GenerateDialog inline head={head} taken={p.taken} onClose={p.onCancel} onDone={p.onDone} /> : <ImportDialog inline head={head} taken={p.taken} onClose={p.onCancel} onDone={p.onDone} />;
+}
+
 /** Destructive confirmation with a formatted message. Escape only, and focus starts on Cancel. */
 function RichConfirm(p: { title: string; message: ReactNode; confirmLabel: string; busyLabel: string; onConfirm(): Promise<void>; onClose(): void }) {
   const alive = useAlive();
@@ -1701,7 +1852,7 @@ function Segmented<T extends string>(p: { label: string; value: T; options: { id
   );
 }
 
-export function GenerateDialog(p: { taken: string[]; onClose(): void; onDone(id: string): Promise<void> }) {
+export function GenerateDialog(p: { taken: string[]; inline?: boolean; head?: ReactNode; onClose(): void; onDone(id: string): Promise<void> }) {
   const alive = useAlive();
   const [name, setName] = useState(() => freeName("id_ed25519", p.taken));
   const suggestedRef = useRef(name);
@@ -1722,13 +1873,13 @@ export function GenerateDialog(p: { taken: string[]; onClose(): void; onDone(id:
     setErr("");
   }
 
-  async function create() {
-    if (busy) return;
+  async function create(): Promise<boolean> {
+    if (busy) return false;
     const id = name.trim();
     const v = nameError(id, p.taken);
     if (v) {
       setErr(v);
-      return;
+      return false;
     }
     setBusy(true);
     setErr("");
@@ -1737,28 +1888,47 @@ export function GenerateDialog(p: { taken: string[]; onClose(): void; onDone(id:
       const key = await api.generateKey(algo, comment.trim() || id);
       await api.secretPut(id, "private_key", key);
       await p.onDone(id);
+      return true;
     } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy(false);
+      if (alive.current) {
+        setErr(errText(e));
+        setBusy(false);
+      }
+      return false;
     }
   }
 
+  const dirty = name !== suggestedRef.current || comment !== "";
   return (
-    <Modal label="Generate key" onClose={() => !busy && p.onClose()} dirty={name !== suggestedRef.current || comment !== ""}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Generate key</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          create();
-        }}
-        style={{ display: "flex", flexDirection: "column", gap: 14 }}
-      >
+    <FormFrame
+      inline={p.inline}
+      title={p.inline ? "New key" : "Generate key"}
+      head={p.head}
+      dirty={dirty}
+      busy={busy}
+      err={err}
+      label="Generate"
+      busyLabel="Generating…"
+      canSubmit
+      onCancel={p.onClose}
+      onSubmit={() => void create()}
+      onLeave={async () => {
+        if (dirty) return create();
+        p.onClose();
+        return true;
+      }}
+    >
+      <div style={p.inline ? formGrid : { display: "contents" }}>
         <div>
           <label style={fieldLabel} htmlFor="gk-name">Name</label>
-          <input id="gk-name" value={name} spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setErr(""); }} onFocus={(e) => e.currentTarget.select()} placeholder="deploy-ed25519" style={field} />
+          <input id="gk-name" autoFocus={p.inline} value={name} spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setErr(""); }} onFocus={(e) => e.currentTarget.select()} placeholder="deploy-ed25519" style={field} />
         </div>
         <div>
+          <label style={fieldLabel} htmlFor="gk-comment">Comment</label>
+          <input id="gk-comment" value={comment} spellCheck={false} disabled={busy} onChange={(e) => setComment(e.target.value)} placeholder={name.trim() || "you@workstation"} style={field} />
+          <p style={{ ...oneLine, margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" }}>Shown at the end of the public key. Defaults to the name.</p>
+        </div>
+        <div style={{ gridColumn: "1 / -1" }}>
           <span style={fieldLabel} id="gk-algo">Algorithm</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32 }}>
             <Segmented label="Algorithm" value={family} disabled={busy} options={FAMILIES.map((f) => ({ id: f.id, label: f.label }))} onChange={pickFamily} />
@@ -1774,24 +1944,14 @@ export function GenerateDialog(p: { taken: string[]; onClose(): void; onDone(id:
             {family === "ed25519" ? "Fast, small and supported by every current server." : family === "rsa" ? "For older servers without ED25519. Takes a few seconds." : "For servers that require NIST curves."}
           </p>
         </div>
-        <div>
-          <label style={fieldLabel} htmlFor="gk-comment">Comment</label>
-          <input id="gk-comment" value={comment} spellCheck={false} disabled={busy} onChange={(e) => setComment(e.target.value)} placeholder={name.trim() || "you@workstation"} style={field} />
-          <p style={{ ...oneLine, margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" }}>Shown at the end of the public key. Defaults to the name.</p>
-        </div>
-        <Actions
-          err={err}
-          primary={<button type="submit" disabled={busy} style={{ ...primaryBtn, padding: "0 16px", ...disabledLook(busy) }}><Stable text={busy ? "Generating…" : "Generate"} alts={["Generate", "Generating…"]} /></button>}
-          cancel={<CancelButton onClick={p.onClose} disabled={busy} />}
-        />
-      </form>
-    </Modal>
+      </div>
+    </FormFrame>
   );
 }
 
 type Loaded = { algo: string; fp: string; source: string };
 
-export function ImportDialog(p: { taken: string[]; onClose(): void; onDone(id: string): Promise<void> }) {
+export function ImportDialog(p: { taken: string[]; inline?: boolean; head?: ReactNode; onClose(): void; onDone(id: string): Promise<void> }) {
   const alive = useAlive();
   const keyRef = useRef<string | null>(null);
   const lockedRef = useRef<string | null>(null);
@@ -1905,17 +2065,17 @@ export function ImportDialog(p: { taken: string[]; onClose(): void; onDone(id: s
     }
   }
 
-  async function save() {
-    if (busy) return;
+  async function save(): Promise<boolean> {
+    if (busy) return false;
     const id = name.trim();
     const v = nameError(id, p.taken);
     if (v) {
       setErr(v);
-      return;
+      return false;
     }
     if (!keyRef.current) {
       setErr(locked ? "Enter the passphrase of the key first." : "Choose a key file or paste a key first.");
-      return;
+      return false;
     }
     setBusy("save");
     setErr("");
@@ -1924,15 +2084,39 @@ export function ImportDialog(p: { taken: string[]; onClose(): void; onDone(id: s
       await api.secretPut(id, "private_key", keyRef.current);
       keyRef.current = null;
       await p.onDone(id);
+      return true;
     } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy("");
+      if (alive.current) {
+        setErr(errText(e));
+        setBusy("");
+      }
+      return false;
     }
   }
 
+  const dirty = !!loaded || !!locked || pass !== "" || name.trim() !== "";
   return (
-    <Modal label="Import key" onClose={() => !busy && p.onClose()} width={460} dirty={!!loaded || !!locked || pass !== "" || name.trim() !== ""}>
+    <FormFrame
+      inline={p.inline}
+      title={p.inline ? "New key" : "Import key"}
+      intro="Adds an OpenSSH or PEM private key to your vault."
+      head={p.head}
+      width={460}
+      dirty={dirty}
+      busy={!!busy}
+      err={err}
+      label="Import"
+      busyLabel={busy === "save" ? "Importing…" : "Import"}
+      canSubmit={!!loaded}
+      submitTitle={loaded ? undefined : locked ? "Enter the passphrase of the key first." : "Choose a key file or paste a key first."}
+      onCancel={p.onClose}
+      onSubmit={() => void save()}
+      onLeave={async () => {
+        if (dirty) return save();
+        p.onClose();
+        return true;
+      }}
+    >
       <div
         onPasteCapture={(e) => {
           const text = e.clipboardData.getData("text");
@@ -1940,12 +2124,8 @@ export function ImportDialog(p: { taken: string[]; onClose(): void; onDone(id: s
           e.preventDefault();
           if (!busy) void pasteKey(text);
         }}
-        style={{ display: "contents" }}
+        style={{ display: "flex", flexDirection: "column", gap: p.inline ? 16 : 14 }}
       >
-      <div>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Import key</h2>
-        <p style={{ margin: "6px 0 0", color: "var(--text-2)", lineHeight: 1.5 }}>Adds an OpenSSH or PEM private key to your vault.</p>
-      </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button type="button" onClick={fromFile} disabled={!!busy} style={{ ...pageBtn, ...disabledLook(!!busy) }}><Stable text={busy === "file" ? "Reading…" : "Choose file…"} alts={["Choose file…", "Reading…"]} /></button>
         <button type="button" onClick={fromClipboard} disabled={!!busy} style={{ ...pageBtn, ...disabledLook(!!busy) }}><Stable text={busy === "paste" ? "Reading…" : "Paste from clipboard"} alts={["Paste from clipboard", "Reading…"]} /></button>
@@ -1992,34 +2172,24 @@ export function ImportDialog(p: { taken: string[]; onClose(): void; onDone(id: s
         <span style={{ color: "var(--text-3)", textAlign: "center" }}>No key chosen yet</span>
       )}
       </div>
-      <div>
-        <label style={fieldLabel} htmlFor="ik-name">Name</label>
-        <input
-          id="ik-name"
-          value={name}
-          spellCheck={false}
-          onChange={(e) => {
-            setName(e.target.value);
-            setErr("");
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && loaded) save();
-          }}
-          placeholder="deploy-ed25519"
-          style={field}
-        />
+      <div style={p.inline ? formGrid : undefined}>
+        <div>
+          <label style={fieldLabel} htmlFor="ik-name">Name</label>
+          <input
+            id="ik-name"
+            value={name}
+            spellCheck={false}
+            onChange={(e) => {
+              setName(e.target.value);
+              setErr("");
+            }}
+            placeholder="deploy-ed25519"
+            style={field}
+          />
+        </div>
       </div>
-      <Actions
-        err={err}
-        primary={
-          <button type="button" onClick={save} disabled={!loaded || !!busy} title={loaded ? undefined : locked ? "Enter the passphrase of the key first." : "Choose a key file or paste a key first."} style={{ ...primaryBtn, padding: "0 16px", ...disabledLook(!loaded || !!busy) }}>
-            <Stable text={busy === "save" ? "Importing…" : "Import key"} alts={["Import key", "Importing…"]} />
-          </button>
-        }
-        cancel={<CancelButton onClick={p.onClose} disabled={!!busy} />}
-      />
       </div>
-    </Modal>
+    </FormFrame>
   );
 }
 
@@ -2139,7 +2309,16 @@ function ExportKeyDialog(p: { id: string; onClose(): void; onDone(path: string, 
 
 const NEW_PASSWORD = "\tnew";
 
-function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; keys: SecretMeta[]; passwords: SecretMeta[]; allIds: string[]; onClose(): void; onDone(message: string): Promise<void> }) {
+function DeleteButton({ label, onClick, blocked }: { label: string; onClick(): void; blocked?: string }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!!blocked} title={blocked} style={{ ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)", ...disabledLook(!!blocked) }}>
+      <TrashIcon />
+      {label}
+    </button>
+  );
+}
+
+function IdentityForm(p: { identity: Identity | null; identities: Identity[]; keys: SecretMeta[]; passwords: SecretMeta[]; allIds: string[]; onCancel(): void; onDone(id: string): Promise<void>; onDelete?(): void; deleteBlocked?: string }) {
   const alive = useAlive();
   const init = p.identity;
   const initSecret = init ? directSecret(init.auth) ?? "" : "";
@@ -2158,23 +2337,29 @@ function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; 
   const keyOptions = keyId && !p.keys.some((k) => k.id === keyId) ? [...p.keys.map((k) => k.id), keyId] : p.keys.map((k) => k.id);
   const pwOptions = pwId && pwId !== NEW_PASSWORD && !p.passwords.some((k) => k.id === pwId) ? [...p.passwords.map((k) => k.id), pwId] : p.passwords.map((k) => k.id);
   const missing = (id: string, list: SecretMeta[]) => !list.some((s) => s.id === id);
+  const authChanged = kind !== start.kind || (kind === "key" ? keyId !== start.keyId : kind === "password" && pwId !== start.pwId);
+  const pristine = (!init || !authChanged) && name === (init?.name ?? "") && user === (init?.username ?? "") && pwValue === "" && !(pwId === NEW_PASSWORD && pwName !== "" && !init);
 
-  async function save() {
-    if (busy) return;
+  async function save(): Promise<boolean> {
+    if (busy) return false;
+    const fail = (m: string) => {
+      setErr(m);
+      return false;
+    };
     const n = name.trim();
-    if (!n) return setErr("Enter a name.");
-    if (p.identities.some((i) => i.id !== init?.id && i.name.trim().toLowerCase() === n.toLowerCase())) return setErr("An identity with this name already exists.");
+    if (!n) return fail("Enter a name.");
+    if (p.identities.some((i) => i.id !== init?.id && i.name.trim().toLowerCase() === n.toLowerCase())) return fail("An identity with this name already exists.");
     let auth: DirectAuth;
     let newPw: { id: string; value: string } | null = null;
     if (kind === "agent") auth = { kind: "agent" };
     else if (kind === "key") {
-      if (!keyId) return setErr("Pick a key, or generate one on the Keys tab first.");
+      if (!keyId) return fail("Pick a key, or create one on the Keys tab first.");
       auth = { kind: "key", secret_id: keyId };
     } else if (pwId === NEW_PASSWORD && !createdPw.current) {
       const pn = pwName.trim();
       const v = nameError(pn, p.allIds);
-      if (v) return setErr(v === "Enter a name." ? "Enter a name for the password." : v);
-      if (!pwValue) return setErr("Enter the password.");
+      if (v) return fail(v === "Enter a name." ? "Enter a name for the password." : v);
+      if (!pwValue) return fail("Enter the password.");
       auth = { kind: "password", secret_id: pn };
       newPw = { id: pn, value: pwValue };
     } else auth = { kind: "password", secret_id: pwId === NEW_PASSWORD ? createdPw.current! : pwId };
@@ -2187,63 +2372,70 @@ function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; 
         createdPw.current = newPw.id;
         if (alive.current) setPwValue("");
       }
-      if (init) await api.identityUpdate({ ...init, name: n, username: user.trim(), auth });
-      else await api.identityAdd({ name: n, username: user.trim(), auth });
-      await p.onDone(init ? `Saved ${n}.` : `Added ${n}.`);
+      const id = init ? (await api.identityUpdate({ ...init, name: n, username: user.trim(), auth }), init.id) : (await api.identityAdd({ name: n, username: user.trim(), auth })).id;
+      await p.onDone(id);
+      return true;
     } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy(false);
+      if (alive.current) {
+        setErr(errText(e));
+        setBusy(false);
+      }
+      return false;
     }
   }
 
-  const leave = () => {
-    if (busy) return;
-    const changed = !!init && (kind !== start.kind || (kind === "key" ? keyId !== start.keyId : kind === "password" && pwId !== start.pwId));
-    if (changed || name !== (init?.name ?? "") || user !== (init?.username ?? "") || pwValue !== "" || (pwId === NEW_PASSWORD && pwName !== "")) void save();
-    else p.onClose();
-  };
-
   return (
-    <Modal label={init ? "Edit identity" : "Add identity"} onClose={leave} width={460}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>{init ? `Edit ${init.name}` : "Add identity"}</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-        style={{ display: "flex", flexDirection: "column", gap: 14 }}
-      >
+    <FormFrame
+      inline
+      title={init ? init.name : "New identity"}
+      dirty={!pristine}
+      busy={busy}
+      err={err}
+      label="Save"
+      busyLabel="Saving…"
+      canSubmit={!pristine}
+      left={p.onDelete && <DeleteButton label="Delete identity" onClick={p.onDelete} blocked={p.deleteBlocked} />}
+      onCancel={p.onCancel}
+      onSubmit={() => void save()}
+      onLeave={async () => {
+        if (!pristine) return save();
+        p.onCancel();
+        return true;
+      }}
+    >
+      <div style={formGrid}>
         <div>
           <label style={fieldLabel} htmlFor="id-name">Name</label>
           <input id="id-name" value={name} autoFocus spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="deploy" style={field} />
         </div>
         <div>
           <label style={fieldLabel} htmlFor="id-user">User</label>
-          <input id="id-user" value={user} spellCheck={false} autoCapitalize="off" disabled={busy} onChange={(e) => { setUser(e.target.value); setErr(""); }} placeholder="Use the host's user" style={{ ...field, fontFamily: MONO, fontSize: 12 }} />
-          <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" }}>Leave empty to keep the user set on each host.</p>
+          <input id="id-user" value={user} spellCheck={false} autoCapitalize="off" disabled={busy} onChange={(e) => { setUser(e.target.value); setErr(""); }} placeholder="Each host's own user" style={field} />
+          <p style={hint}>Leave empty to keep the user set on each host.</p>
         </div>
-        <div>
-          <span style={fieldLabel}>Sign in with</span>
-          <Segmented
-            label="Sign in with"
-            value={kind}
-            disabled={busy}
-            options={[
-              { id: "key", label: "Key" },
-              { id: "password", label: "Password" },
-              { id: "agent", label: "SSH agent" },
-            ]}
-            onChange={(k) => {
-              setKind(k);
-              setErr("");
-            }}
-          />
-        </div>
-        {kind === "key" &&
-          (keyOptions.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)" }}>Your vault has no keys yet. Generate or import one on the Keys tab first.</p>
-          ) : (
+      </div>
+      <div>
+        <span style={fieldLabel}>Sign in with</span>
+        <Segmented
+          label="Sign in with"
+          value={kind}
+          disabled={busy}
+          options={[
+            { id: "key", label: "Key" },
+            { id: "password", label: "Password" },
+            { id: "agent", label: "SSH agent" },
+          ]}
+          onChange={(k) => {
+            setKind(k);
+            setErr("");
+          }}
+        />
+      </div>
+      {kind === "key" &&
+        (keyOptions.length === 0 ? (
+          <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)" }}>Your vault has no keys yet. Create one on the Keys tab first.</p>
+        ) : (
+          <div style={formGrid}>
             <div>
               <label style={fieldLabel} htmlFor="id-key">Key</label>
               <Select id="id-key" value={keyId} disabled={busy} onChange={(e) => setKeyId(e.target.value)} style={{ ...field, padding: "0 8px" }}>
@@ -2252,123 +2444,115 @@ function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; 
                 ))}
               </Select>
             </div>
-          ))}
-        {kind === "password" && (
-          <>
-            <div>
-              <label style={fieldLabel} htmlFor="id-pw">Password</label>
-              <Select
-                id="id-pw"
-                value={pwId}
-                disabled={busy}
-                onChange={(e) => {
-                  setPwId(e.target.value);
-                  setErr("");
-                  if (e.target.value === NEW_PASSWORD && !pwName.trim()) setPwName(freeName(`${name.trim() || "identity"}-password`, p.allIds));
-                }}
-                style={{ ...field, padding: "0 8px" }}
-              >
-                {pwOptions.map((id) => (
-                  <option key={id} value={id}>{missing(id, p.passwords) ? `${id} (missing)` : id}</option>
-                ))}
-                <option value={NEW_PASSWORD}>{createdPw.current ? createdPw.current : "New password…"}</option>
-              </Select>
-            </div>
-            {pwId === NEW_PASSWORD && !createdPw.current && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-                <div>
-                  <label style={fieldLabel} htmlFor="id-pw-name">Password name</label>
-                  <input id="id-pw-name" value={pwName} spellCheck={false} disabled={busy} onChange={(e) => { setPwName(e.target.value); setErr(""); }} placeholder="prod-root" style={field} />
-                </div>
-                <div>
-                  <label style={fieldLabel} htmlFor="id-pw-value">Password</label>
-                  <input id="id-pw-value" type="password" autoComplete="new-password" value={pwValue} disabled={busy} onChange={(e) => { setPwValue(cleanText(e.target.value)); setErr(""); }} style={field} />
-                </div>
+          </div>
+        ))}
+      {kind === "password" && (
+        <div style={formGrid}>
+          <div>
+            <label style={fieldLabel} htmlFor="id-pw">Password</label>
+            <Select
+              id="id-pw"
+              value={pwId}
+              disabled={busy}
+              onChange={(e) => {
+                setPwId(e.target.value);
+                setErr("");
+                if (e.target.value === NEW_PASSWORD && !pwName.trim()) setPwName(freeName(`${name.trim() || "identity"}-password`, p.allIds));
+              }}
+              style={{ ...field, padding: "0 8px" }}
+            >
+              {pwOptions.map((id) => (
+                <option key={id} value={id}>{missing(id, p.passwords) ? `${id} (missing)` : id}</option>
+              ))}
+              <option value={NEW_PASSWORD}>{createdPw.current ? createdPw.current : "New password…"}</option>
+            </Select>
+          </div>
+          <div />
+          {pwId === NEW_PASSWORD && !createdPw.current && (
+            <>
+              <div>
+                <label style={fieldLabel} htmlFor="id-pw-name">Password name</label>
+                <input id="id-pw-name" value={pwName} spellCheck={false} disabled={busy} onChange={(e) => { setPwName(e.target.value); setErr(""); }} placeholder="prod-root" style={field} />
               </div>
-            )}
-          </>
-        )}
-        {kind === "agent" && <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)", lineHeight: 1.5 }}>Signs in with the keys of the SSH agent running on this computer. The Agent tab shows which keys it holds.</p>}
-        <Actions
-          err={err}
-          primary={<button type="submit" disabled={busy} style={{ ...primaryBtn, padding: "0 16px", ...disabledLook(busy) }}><Stable text={busy ? "Saving…" : init ? "Save" : "Add identity"} alts={[init ? "Save" : "Add identity", "Saving…"]} /></button>}
-          cancel={<CancelButton onClick={p.onClose} disabled={busy} />}
-        />
-      </form>
-    </Modal>
+              <div>
+                <label style={fieldLabel} htmlFor="id-pw-value">Password</label>
+                <input id="id-pw-value" type="password" autoComplete="new-password" value={pwValue} disabled={busy} onChange={(e) => { setPwValue(cleanText(e.target.value)); setErr(""); }} style={field} />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {kind === "agent" && <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)", lineHeight: 1.5 }}>Signs in with the keys of the SSH agent running on this computer. The Agent tab shows which keys it holds.</p>}
+    </FormFrame>
   );
 }
 
-function PasswordDialog(p: { secret: SecretMeta | null; taken: string[]; onClose(): void; onDone(message: string): Promise<void> }) {
+function PasswordForm(p: { secret: SecretMeta | null; taken: string[]; onCancel(): void; onDone(id: string): Promise<void>; onDelete?(): void }) {
   const alive = useAlive();
   const editing = p.secret !== null;
-  const [name, setName] = useState(p.secret?.id ?? "");
+  const [name, setName] = useState("");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const pristine = value === "" && (editing || name === "");
 
-  async function save() {
-    if (busy) return;
+  async function save(): Promise<boolean> {
+    if (busy) return false;
     const id = p.secret ? p.secret.id : name.trim();
-    if (!p.secret) {
-      const v = nameError(id, p.taken);
-      if (v) {
-        setErr(v);
-        return;
-      }
-    }
-    if (!value) {
-      setErr("Enter the password.");
-      return;
+    const v = p.secret ? "" : nameError(id, p.taken);
+    if (v || !value) {
+      setErr(v || "Enter the password.");
+      return false;
     }
     setBusy(true);
     setErr("");
     try {
       if (!p.secret && nameTaken(id, (await api.secretList()).map((x) => x.id))) throw new Error("This name is already taken.");
       await api.secretPut(id, "password", value);
-      setValue("");
-      await p.onDone(editing ? `Changed ${id}.` : `Added ${id}.`);
+      await p.onDone(id);
+      return true;
     } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy(false);
+      if (alive.current) {
+        setErr(errText(e));
+        setBusy(false);
+      }
+      return false;
     }
   }
 
-  const leave = () => {
-    if (busy) return;
-    if ((!editing && name !== "") || value !== "") void save();
-    else p.onClose();
-  };
-
   return (
-    <Modal label={editing ? "Change password" : "Add password"} onClose={leave}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>{p.secret ? `Change ${p.secret.id}` : "Add password"}</h2>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        style={{ display: "flex", flexDirection: "column", gap: 14 }}
-      >
+    <FormFrame
+      inline
+      title={p.secret ? p.secret.id : "New password"}
+      dirty={!pristine}
+      busy={busy}
+      err={err}
+      label="Save"
+      busyLabel="Saving…"
+      canSubmit={!pristine}
+      left={p.onDelete && <DeleteButton label="Delete password" onClick={p.onDelete} />}
+      onCancel={p.onCancel}
+      onSubmit={() => void save()}
+      onLeave={async () => {
+        if (!pristine) return save();
+        p.onCancel();
+        return true;
+      }}
+    >
+      <div style={formGrid}>
         {!editing && (
           <div>
             <label style={fieldLabel} htmlFor="pw-name">Name</label>
-            <input id="pw-name" value={name} spellCheck={false} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="prod-root" style={field} />
+            <input id="pw-name" value={name} autoFocus spellCheck={false} disabled={busy} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="prod-root" style={field} />
           </div>
         )}
         <div>
           <label style={fieldLabel} htmlFor="pw-value">{editing ? "New password" : "Password"}</label>
-          <input id="pw-value" type="password" autoComplete="new-password" value={value} onChange={(e) => { setValue(cleanText(e.target.value)); setErr(""); }} style={field} />
-          {p.secret && <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" }}>Hosts that use {p.secret.id} sign in with the new password from now on.</p>}
+          <input id="pw-value" type="password" autoFocus={editing} autoComplete="new-password" value={value} disabled={busy} onChange={(e) => { setValue(cleanText(e.target.value)); setErr(""); }} style={field} />
+          {p.secret && <p style={hint}>Hosts that use {p.secret.id} sign in with the new password from now on.</p>}
         </div>
-        <Actions
-          err={err}
-          primary={<button type="submit" disabled={busy} style={{ ...primaryBtn, padding: "0 16px", ...disabledLook(busy) }}><Stable text={busy ? "Saving…" : editing ? "Change password" : "Add password"} alts={[editing ? "Change password" : "Add password", "Saving…"]} /></button>}
-          cancel={<CancelButton onClick={p.onClose} disabled={busy} />}
-        />
-      </form>
-    </Modal>
+      </div>
+    </FormFrame>
   );
 }
 

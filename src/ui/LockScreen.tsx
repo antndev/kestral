@@ -199,7 +199,7 @@ export function LockScreen({ className, exists, error, onUnlocked }: { className
         <input
           id={id === "pw" ? "lock-pw" : undefined}
           ref={id === "pw" ? pwRef : undefined}
-          className={IS_MAC ? "kst-lock-input" : "kst-lock-input kst-mask"}
+          className={IS_MAC || !value ? "kst-lock-input" : "kst-lock-input kst-mask"}
           autoFocus={id === "pw"}
           type={reveal ? "text" : "password"}
           autoComplete="off"

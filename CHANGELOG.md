@@ -3,6 +3,16 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.44 - 2026-12-10
+
+### Changed
+- Keychain works like every other screen: keys, passwords and identities each have a list with the plus next to the filter, and new or edited items open as a form on the right instead of a popup.
+- New key asks Generate or Import in the form itself.
+- Passwords and identities show their details next to the list, with Copy password, Edit and where they are used.
+
+### Fixed
+- The password dots on the Windows lock screen now sit on the same height as the cursor.
+
 ## 0.2.43 - 2026-12-10
 
 ### Changed

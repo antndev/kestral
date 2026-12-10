@@ -182,10 +182,10 @@ input[type="checkbox"]:disabled {
 @font-face {
   font-family: "kst-mask";
   src: local("Arial"), local("Helvetica");
-  unicode-range: U+2022;
+  unicode-range: U+0020, U+2022;
   size-adjust: 150%;
-  ascent-override: 40%;
-  descent-override: 0%;
+  ascent-override: 79.5%;
+  descent-override: 9.2%;
   line-gap-override: 0%;
 }
 .kst-mask[type="password"] {
