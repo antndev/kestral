@@ -6,9 +6,9 @@ import type { Host, HostKeyChanged, KnownHostEntry } from "../../api";
 import { IS_MAC, MONO, errText } from "../mock";
 import { CheckIcon, TrashIcon, WarningIcon } from "../icons";
 import { Overlay, useModalLayer } from "../overlays/Dialogs";
-import { ItemMenu, MoreButton, useMenu } from "../Menu";
+import { ItemMenu, useMenu } from "../Menu";
 import { Stable } from "../Stable";
-import { EmptyState, ListFilter, ScreenHeader, errLine, pageBtn, smallBtn, srOnly, td, th, useNotice } from "../kit";
+import { EmptyState, ListFilter, ScreenHeader, errLine, pageBtn, smallBtn, td, th, useNotice } from "../kit";
 import type { Notice } from "../kit";
 
 const dangerOutlineBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
@@ -494,8 +494,7 @@ export function KnownHostsScreen(p: {
                 <th scope="col" style={th}>Host</th>
                 <th scope="col" style={th}>Port</th>
                 <th scope="col" style={th}>Key type</th>
-                <th scope="col" style={th}>Fingerprint</th>
-                <th scope="col" style={{ ...th, width: 42, padding: 0 }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ ...th, paddingRight: 20 }}>Fingerprint</th>
               </tr>
             </thead>
             <tbody>
@@ -510,7 +509,7 @@ export function KnownHostsScreen(p: {
                 const secondaryParts = matched ? addresses : e.hashed ? [`${e.hosts.slice(0, 14)}…`] : addresses.slice(1);
                 const secondary = [...new Set(secondaryParts)].filter((a) => a !== primary).join(" · ");
                 return (
-                  <tr key={rk} data-reveal="" onContextMenu={(ev) => menu.openAt(ev, rk)} style={{ background: checked ? "var(--sel)" : "transparent" }}>
+                  <tr key={rk} onContextMenu={(ev) => menu.openAt(ev, rk)} style={{ background: checked ? "var(--sel)" : "transparent" }}>
                     <td style={{ ...td, padding: "0 0 0 20px" }}>
                       <input type="checkbox" aria-label={`Select ${shownName(e)}`} checked={checked} onChange={() => toggle(e)} style={checkbox} />
                     </td>
@@ -527,7 +526,7 @@ export function KnownHostsScreen(p: {
                       {!e.hashed ? e.port : matched ? [...new Set(matched.map((h) => h.port))].join(", ") : <span style={{ color: "var(--text-3)" }} title="The port is part of the hashed name, so it cannot be shown.">unknown</span>}
                     </td>
                     <td style={td} title={e.key_type}>{keyTypeLabel(e.key_type)}</td>
-                    <td style={{ ...td, fontFamily: MONO, fontSize: 12, color: "var(--text-2)" }}>
+                    <td style={{ ...td, paddingRight: 20, fontFamily: MONO, fontSize: 12, color: "var(--text-2)" }}>
                       <button
                         type="button"
                         onClick={() => copyFingerprint(e)}
@@ -538,9 +537,6 @@ export function KnownHostsScreen(p: {
                         {shortFingerprint(e.fingerprint)}
                         <span aria-hidden="true" style={{ display: "flex", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
                       </button>
-                    </td>
-                    <td style={{ ...td, padding: "0 10px 0 8px" }}>
-                      <MoreButton menu={menu} itemKey={rk} small hidden={!checked} label={`More actions for ${shownName(e)}`} />
                     </td>
                   </tr>
                 );

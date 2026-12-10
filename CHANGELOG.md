@@ -3,6 +3,11 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.48 - 2026-12-10
+
+### Changed
+- Known hosts no longer shows a "…" button on the selected row. Select entries with their checkboxes to remove them, click a fingerprint to copy it, or right-click a row.
+
 ## 0.2.47 - 2026-12-10
 
 ### Changed
