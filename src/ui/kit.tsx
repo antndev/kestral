@@ -180,7 +180,7 @@ export function ListItem({
   sub?: ReactNode;
   selected: boolean;
   trailing?: ReactNode;
-  onSelect(): void;
+  onSelect(e: ReactMouseEvent<HTMLButtonElement>): void;
   onOpen?(): void;
   onKeyDown?(e: KeyboardEvent<HTMLButtonElement>): void;
   onMenu?(e: ReactMouseEvent<HTMLButtonElement>): void;

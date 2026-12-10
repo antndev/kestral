@@ -3,6 +3,12 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.49 - 2026-12-10
+
+### Changed
+- Known hosts uses the same list and detail layout as Hosts and Snippets. Select several entries with Ctrl or Cmd click and Shift click to remove them together. Import and export sit in the menu next to the search field.
+- Log rows no longer show a "…" button. Right-click a row or open it to copy the command.
+
 ## 0.2.48 - 2026-12-10
 
 ### Changed

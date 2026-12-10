@@ -5,7 +5,7 @@ import * as api from "../../api";
 import type { AuditEntry } from "../../api";
 import { MONO, errText } from "../mock";
 import { CheckIcon, ChevronIcon, CopyIcon } from "../icons";
-import { ItemMenu, MoreButton, useMenu } from "../Menu";
+import { ItemMenu, useMenu } from "../Menu";
 import { Stable } from "../Stable";
 import { EmptyState, ListFilter, ScreenHeader, oneLine, pageBtn, smallBtn, th as baseTh, td } from "../kit";
 import { VisibleLine, visibleText } from "../overlays/Dialogs";
@@ -67,7 +67,7 @@ const PAGE = 100;
 const REFRESH_MS = 5000;
 const MAX_KEEP = 5000;
 const FIRST_BATCH = 150;
-const COLS = 7;
+const COLS = 6;
 
 // The header line is an inset shadow so it stays attached to the sticky header while scrolling.
 const th: CSSProperties = { ...baseTh, position: "sticky", top: 0, zIndex: 1, background: "var(--bg)", borderBottom: 0, boxShadow: "inset 0 -1px 0 var(--line)" };
@@ -377,8 +377,7 @@ export function LogsScreen() {
               <col style={{ width: 110 }} />
               <col />
               <col style={{ width: 108 }} />
-              <col style={{ width: 88 }} />
-              <col style={{ width: 42 }} />
+              <col style={{ width: 108 }} />
             </colgroup>
             <thead>
               <tr>
@@ -387,8 +386,7 @@ export function LogsScreen() {
                 <th style={th}>Host</th>
                 <th style={th}>Command</th>
                 <th style={th}>Decision</th>
-                <th style={th}>Result</th>
-                <th style={{ ...th, padding: 0 }} aria-label="Actions" />
+                <th style={{ ...th, paddingRight: 20 }}>Result</th>
               </tr>
             </thead>
             <tbody>
@@ -414,7 +412,6 @@ export function LogsScreen() {
                       </tr>
                     )}
                     <tr
-                      data-reveal=""
                       onClick={(ev) => {
                         const s = window.getSelection();
                         if (s && !s.isCollapsed && ev.currentTarget.contains(s.anchorNode)) return;
@@ -456,10 +453,7 @@ export function LogsScreen() {
                         )}
                       </td>
                       <td style={{ ...cell, ...joined }}><Decision decision={e.decision} sel={expanded} /></td>
-                      <td style={{ ...cell, ...joined }}><Result e={e} /></td>
-                      <td onClick={(ev) => ev.stopPropagation()} style={{ ...cell, ...joined, padding: "7px 10px 0 4px" }}>
-                        <MoreButton menu={menu} itemKey={e.id} small hidden={!expanded} label="More actions" />
-                      </td>
+                      <td style={{ ...cell, ...joined, paddingRight: 20 }}><Result e={e} /></td>
                     </tr>
                     {expanded && (
                       <tr style={{ background: "var(--sel)" }}>

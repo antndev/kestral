@@ -4,21 +4,18 @@ import { writeText as clipWrite } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "../../api";
 import type { Host, HostKeyChanged, KnownHostEntry } from "../../api";
 import { IS_MAC, MONO, errText } from "../mock";
-import { CheckIcon, TrashIcon, WarningIcon } from "../icons";
+import { CheckIcon, ShieldIcon, WarningIcon } from "../icons";
 import { Overlay, useModalLayer } from "../overlays/Dialogs";
-import { ItemMenu, useMenu } from "../Menu";
+import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import { Stable } from "../Stable";
-import { EmptyState, ListFilter, ScreenHeader, errLine, pageBtn, smallBtn, td, th, useNotice } from "../kit";
-import type { Notice } from "../kit";
+import { Block, DetailHead, EmptyState, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, arrowNav, chip, errLine, oneLine, pageBtn, primaryBtn, smallBtn, useNotice } from "../kit";
+
 
 const dangerOutlineBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
-const checkbox: CSSProperties = { width: 14, height: 14, margin: 0, accentColor: "var(--accent)", cursor: "pointer" };
 
 function disabledLook(disabled: boolean): CSSProperties {
   return disabled ? { opacity: 0.55, cursor: "default" } : {};
 }
-
-type Bar = { kind: "selection"; count: number } | { kind: "notice"; notice: NonNullable<Notice> };
 
 async function sshPath(file?: string): Promise<string | undefined> {
   try {
@@ -41,14 +38,6 @@ function keyTypeLabel(t: string): string {
   if (k.startsWith("ecdsa-sha2-")) return "ECDSA";
   if (k.startsWith("sk-ecdsa-sha2-")) return "ECDSA-SK";
   return k.toUpperCase() || "Unknown";
-}
-
-/** "SHA256:pX0mR4…L2aQ", like the design. */
-function shortFingerprint(fp: string): string {
-  const i = fp.indexOf(":");
-  const prefix = i >= 0 ? fp.slice(0, i + 1) : "";
-  const body = fp.slice(i + 1);
-  return body.length > 12 ? `${prefix}${body.slice(0, 6)}…${body.slice(-4)}` : fp;
 }
 
 function hostLabel(host: string, port: number): string {
@@ -195,8 +184,10 @@ export function KnownHostsScreen(p: {
   const [confirm, setConfirm] = useState<KnownHostEntry[] | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const menu = useMenu<string>();
+  const fileMenu = useMenu<string>();
+  const anchor = useRef<string | null>(null);
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const copyTimer = useRef<number | undefined>(undefined);
-  const selectAllRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   const refresh = useCallback(async () => {
@@ -320,26 +311,43 @@ export function KnownHostsScreen(p: {
     });
   }, [visible]);
 
-  const selectedRows = visible.filter((e) => selected.has(entryId(e)));
-  const allSelected = visible.length > 0 && selectedRows.length === visible.length;
-  const someSelected = selectedRows.length > 0 && !allSelected;
+  const chosen = visible.filter((e) => selected.has(entryId(e)));
+  const current = chosen.length === 1 ? chosen[0] : chosen.length === 0 ? visible[0] ?? null : null;
+  const isSel = (e: KnownHostEntry) => (chosen.length ? selected.has(entryId(e)) : e === current);
+  const ids = visible.map((e) => ({ id: entryId(e) }));
 
-  useEffect(() => {
-    if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected;
-  }, [someSelected, entries]);
-
-  function toggle(e: KnownHostEntry) {
+  function pick(e: KnownHostEntry, ev?: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
     const id = entryId(e);
-    setSelected((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const order = ids.map((x) => x.id);
+    const from = order.indexOf(anchor.current ?? (current ? entryId(current) : id));
+    if (ev?.shiftKey && from >= 0) {
+      const to = order.indexOf(id);
+      setSelected(new Set(order.slice(Math.min(from, to), Math.max(from, to) + 1)));
+      return;
+    }
+    anchor.current = id;
+    if (ev && (IS_MAC ? ev.metaKey : ev.ctrlKey)) {
+      setSelected((cur) => {
+        const next = new Set(cur.size ? cur : current ? [entryId(current)] : []);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      return;
+    }
+    setSelected(new Set([id]));
   }
 
-  function toggleAllVisible() {
-    setSelected(allSelected ? new Set() : new Set(visible.map(entryId)));
+  function describe(e: KnownHostEntry) {
+    const matched = rowHosts.get(rowKey(e));
+    const addresses = e.hashed
+      ? (matched ?? []).map((h) => hostLabel(h.hostname, h.port))
+      : plainNames(e).map((a) => {
+          const x = parsePattern(a);
+          return hostLabel(x.host, x.port);
+        });
+    const title = matched ? matched.map((h) => h.name).join(", ") : e.hashed ? "Hashed entry" : hostLabel(e.host, e.port);
+    return { matched, title, addresses: [...new Set(addresses)].filter((a) => a !== title) };
   }
 
   async function copyFingerprint(e: KnownHostEntry) {
@@ -435,31 +443,71 @@ export function KnownHostsScreen(p: {
     }
   }
 
-  const bar: Bar | null = selectedRows.length > 0 ? { kind: "selection", count: selectedRows.length } : notice ? { kind: "notice", notice } : null;
-  const lastBar = useRef<Bar | null>(null);
-  if (bar) lastBar.current = bar;
-  const shown = bar ?? lastBar.current;
+  const lastNotice = useRef(notice);
+  if (notice) lastNotice.current = notice;
+  const shownNotice = notice ?? lastNotice.current;
+  const removeBtn: CSSProperties = { ...pageBtn, color: "var(--err)" };
+
+  function single(e: KnownHostEntry) {
+    const d = describe(e);
+    const isCopied = copied === rowKey(e);
+    return (
+      <>
+        <DetailHead
+          title={d.title}
+          sub={`${keyTypeLabel(e.key_type)} key`}
+          actions={
+            <>
+              <button type="button" onClick={() => copyFingerprint(e)} style={primaryBtn}>
+                <Stable text={isCopied ? "Copied" : "Copy fingerprint"} alts={["Copy fingerprint", "Copied"]} />
+              </button>
+              <button type="button" onClick={() => setConfirm([e])} style={removeBtn}>Remove…</button>
+            </>
+          }
+        />
+        <Block title="Key">
+          <Facts
+            rows={[
+              ["Address", e.hashed && !d.matched ? <span style={{ color: "var(--text-3)" }} title="OpenSSH stored this name hashed, so it cannot be shown.">Hashed</span> : d.addresses.join(", ") || d.title],
+              ["Key type", keyTypeLabel(e.key_type)],
+              [
+                "Fingerprint",
+                <button
+                  type="button"
+                  onClick={() => copyFingerprint(e)}
+                  title={isCopied ? "Copied" : `${e.fingerprint}\nClick to copy`}
+                  aria-label={isCopied ? "Fingerprint copied" : "Copy fingerprint"}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: 0, border: 0, background: "transparent", fontFamily: MONO, fontSize: 12, color: isCopied ? "var(--ok)" : "var(--text)", cursor: "copy" }}
+                >
+                  <span style={oneLine}>{e.fingerprint}</span>
+                  <span aria-hidden="true" style={{ display: "flex", flex: "none", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
+                </button>,
+              ],
+            ]}
+          />
+        </Block>
+        <Block title="Used by">
+          {d.matched ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {d.matched.map((h) => <span key={h.id} style={chip} title={hostLabel(h.hostname, h.port)}>{h.name}</span>)}
+            </div>
+          ) : (
+            <p style={{ margin: 0, color: "var(--text-3)" }}>Not used by any saved host</p>
+          )}
+        </Block>
+      </>
+    );
+  }
 
   return (
     <main style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Known hosts">
-        <div style={{ flex: "0 1 260px", minWidth: 120 }}>
-          <ListFilter value={filter} onChange={setFilter} placeholder="Search known hosts" />
-        </div>
-        <div style={{ flex: 1 }} />
-        <button type="button" onClick={importFile} disabled={!!transfer} title="Import an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
-          <Stable text={transfer === "import" ? "Importing…" : "Import"} alts={["Import", "Importing…"]} />
-        </button>
-        <button type="button" onClick={exportFile} disabled={!!transfer} title="Export to an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
-          <Stable text={transfer === "export" ? "Exporting…" : "Export"} alts={["Export", "Exporting…"]} />
-        </button>
-      </ScreenHeader>
+      <ScreenHeader title="Known hosts" />
 
       {banners.map(([key, group]) => {
         const first = group[0];
         const name = nameFor(first.host, first.port) ?? hostLabel(first.host, first.port);
         return (
-          <div key={key} role="alert" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, margin: "0 10px 12px", padding: "12px 14px", border: "1px solid var(--warn)", borderRadius: 8, background: "var(--warn-tint)" }}>
+          <div key={key} role="alert" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, margin: "12px 10px 0", padding: "12px 14px", border: "1px solid var(--warn)", borderRadius: 8, background: "var(--warn-tint)" }}>
             <span style={{ color: "var(--warn)", display: "flex" }}><WarningIcon size={18} /></span>
             <p style={{ flex: "1 1 320px", margin: 0, overflowWrap: "anywhere" }}>
               The host key of <strong>{name}</strong> {changedWhen(Math.max(...group.map((c) => c.at ?? 0)) || undefined)}. Check it before you connect again.
@@ -478,100 +526,110 @@ export function KnownHostsScreen(p: {
       ) : entries === null ? (
         <EmptyState>Loading…</EmptyState>
       ) : entries.length === 0 ? (
-        <EmptyState>
-          <span>No known hosts yet.</span>
-          <span style={{ fontSize: 12, color: "var(--text-3)" }}>Hosts you trust when you connect are saved here, encrypted in your vault. You can also import an existing known_hosts file.</span>
+        <EmptyState icon={<ShieldIcon size={20} />}>
+          <span>No known hosts yet</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)" }}>Hosts you trust when you connect are saved here, encrypted in your vault.</span>
+          <button type="button" onClick={importFile} disabled={!!transfer} style={{ ...primaryBtn, ...disabledLook(!!transfer) }}>
+            <Stable text={transfer === "import" ? "Importing…" : "Import known_hosts"} alts={["Import known_hosts", "Importing…"]} />
+          </button>
         </EmptyState>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 0 80px", borderTop: "1px solid var(--line)" }}>
-          {loadErr && <p style={{ ...errLine, margin: "10px 20px" }}>Could not refresh: {loadErr}</p>}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th scope="col" style={{ ...th, width: 44, padding: "0 0 0 20px" }}>
-                  <input ref={selectAllRef} type="checkbox" aria-label="Select all shown entries" checked={allSelected} disabled={visible.length === 0} onChange={toggleAllVisible} style={{ ...checkbox, ...disabledLook(visible.length === 0) }} />
-                </th>
-                <th scope="col" style={th}>Host</th>
-                <th scope="col" style={th}>Port</th>
-                <th scope="col" style={th}>Key type</th>
-                <th scope="col" style={{ ...th, paddingRight: 20 }}>Fingerprint</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((e) => {
-                const rk = rowKey(e);
-                const changed = changedRows.has(rk);
-                const checked = selected.has(entryId(e));
-                const isCopied = copied === rk;
-                const matched = rowHosts.get(rk);
-                const addresses = e.hashed ? (matched ?? []).map((h) => hostLabel(h.hostname, h.port)) : plainNames(e).map((a) => parsePattern(a).host);
-                const primary = matched ? matched.map((h) => h.name).join(", ") : e.hashed ? "(hashed)" : e.host;
-                const secondaryParts = matched ? addresses : e.hashed ? [`${e.hosts.slice(0, 14)}…`] : addresses.slice(1);
-                const secondary = [...new Set(secondaryParts)].filter((a) => a !== primary).join(" · ");
-                return (
-                  <tr key={rk} onContextMenu={(ev) => menu.openAt(ev, rk)} style={{ background: checked ? "var(--sel)" : "transparent" }}>
-                    <td style={{ ...td, padding: "0 0 0 20px" }}>
-                      <input type="checkbox" aria-label={`Select ${shownName(e)}`} checked={checked} onChange={() => toggle(e)} style={checkbox} />
-                    </td>
-                    <td style={{ ...td, height: 48 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontWeight: 500, color: e.hashed && !matched ? "var(--text-2)" : "var(--text)", overflowWrap: "anywhere" }} title={e.hashed && !matched ? "OpenSSH stored this name hashed, so it cannot be shown." : e.hosts}>
-                          {primary}
-                        </span>
-                        {changed && <span style={{ display: "inline-flex", alignItems: "center", height: 18, padding: "0 6px", borderRadius: 9, background: "var(--warn-tint)", color: "var(--warn)", fontSize: 11, fontWeight: 500 }}>Changed</span>}
-                      </div>
-                      {secondary && <div title={e.hosts} style={{ fontSize: 12, color: "var(--text-2)", overflowWrap: "anywhere" }}>{secondary}</div>}
-                    </td>
-                    <td style={td}>
-                      {!e.hashed ? e.port : matched ? [...new Set(matched.map((h) => h.port))].join(", ") : <span style={{ color: "var(--text-3)" }} title="The port is part of the hashed name, so it cannot be shown.">unknown</span>}
-                    </td>
-                    <td style={td} title={e.key_type}>{keyTypeLabel(e.key_type)}</td>
-                    <td style={{ ...td, paddingRight: 20, fontFamily: MONO, fontSize: 12, color: "var(--text-2)" }}>
-                      <button
-                        type="button"
-                        onClick={() => copyFingerprint(e)}
-                        title={isCopied ? "Copied" : `${e.fingerprint}\nClick to copy`}
-                        aria-label={isCopied ? "Fingerprint copied" : `Copy fingerprint of ${shownName(e)}`}
-                        style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", font: "inherit", color: isCopied ? "var(--ok)" : "inherit", cursor: "copy", whiteSpace: "nowrap" }}
-                      >
-                        {shortFingerprint(e.fingerprint)}
-                        <span aria-hidden="true" style={{ display: "flex", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {visible.length === 0 && <p style={{ margin: "16px 20px", color: "var(--text-2)" }}>No entries match “{filter.trim()}”.</p>}
-          <ItemMenu
-            menu={menu}
-            label="Known host actions"
-            items={(k) => {
-              const e = visible.find((x) => rowKey(x) === k);
-              return e ? [{ label: "Copy fingerprint", onSelect: () => copyFingerprint(e) }, null, { label: "Remove…", danger: true, onSelect: () => setConfirm([e]) }] : [];
-            }}
-          />
-        </div>
+        <SplitView
+          detailLabel="Known host details"
+          list={
+            <>
+              <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search known hosts" />} add={<MoreButton menu={fileMenu} itemKey="file" label="Import or export known hosts" />} />
+              {loadErr && <p style={{ ...errLine, margin: "0 8px" }}>Could not refresh: {loadErr}</p>}
+              {visible.length === 0 ? (
+                <p style={{ margin: 8, fontSize: 12, color: "var(--text-2)" }}>No entries match “{filter.trim()}”.</p>
+              ) : (
+                <List label="Known hosts">
+                  {visible.map((e, i) => {
+                    const d = describe(e);
+                    const rk = rowKey(e);
+                    const changed = changedRows.has(rk);
+                    return (
+                      <ListItem
+                        key={rk}
+                        buttonRef={(el) => {
+                          if (el) itemRefs.current.set(entryId(e), el);
+                          else itemRefs.current.delete(entryId(e));
+                        }}
+                        icon={changed ? <WarningIcon /> : <ShieldIcon />}
+                        iconColor={changed ? "var(--warn)" : undefined}
+                        title={<span title={e.hosts} style={e.hashed && !d.matched ? { color: "var(--text-2)" } : undefined}>{d.title}</span>}
+                        sub={[changed ? "Key changed" : "", keyTypeLabel(e.key_type), ...d.addresses].filter(Boolean).join(" · ")}
+                        selected={isSel(e)}
+                        onSelect={(ev) => pick(e, ev)}
+                        onMenu={(ev) => {
+                          if (!isSel(e)) pick(e);
+                          menu.openAt(ev, rk);
+                        }}
+                        onKeyDown={(ev) => {
+                          if ((IS_MAC ? ev.metaKey : ev.ctrlKey) && ev.key.toLowerCase() === "a") {
+                            ev.preventDefault();
+                            setSelected(new Set(ids.map((x) => x.id)));
+                            return;
+                          }
+                          arrowNav(ids, i, ev, (id) => {
+                            anchor.current = id;
+                            setSelected(new Set([id]));
+                          }, (id) => itemRefs.current.get(id)?.focus());
+                        }}
+                      />
+                    );
+                  })}
+                </List>
+              )}
+            </>
+          }
+        >
+          {chosen.length > 1 ? (
+            <>
+              <DetailHead
+                title={`${chosen.length} known hosts selected`}
+                actions={
+                  <>
+                    <button type="button" onClick={() => setConfirm(chosen)} style={removeBtn}>Remove…</button>
+                    <button type="button" onClick={() => setSelected(new Set())} style={pageBtn}>Clear selection</button>
+                  </>
+                }
+              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {chosen.map((e) => <span key={rowKey(e)} style={chip}>{describe(e).title}</span>)}
+              </div>
+            </>
+          ) : current ? (
+            single(current)
+          ) : null}
+        </SplitView>
       )}
 
+      <ItemMenu
+        menu={menu}
+        label="Known host actions"
+        items={(k) => {
+          const e = visible.find((x) => rowKey(x) === k);
+          if (!e) return [];
+          const many = chosen.length > 1 && selected.has(entryId(e));
+          return [{ label: "Copy fingerprint", onSelect: () => copyFingerprint(e) }, null, { label: many ? `Remove ${chosen.length} entries…` : "Remove…", danger: true, onSelect: () => setConfirm(many ? chosen : [e]) }];
+        }}
+      />
+      <ItemMenu
+        menu={fileMenu}
+        label="Known hosts file"
+        items={() => [
+          { label: "Import known_hosts…", disabled: !!transfer, onSelect: importFile },
+          { label: "Export known_hosts…", disabled: !!transfer, onSelect: exportFile },
+        ]}
+      />
+
       <div
-        aria-hidden={bar ? undefined : true}
-        inert={bar ? undefined : true}
-        style={{ position: "absolute", left: "50%", bottom: 20, zIndex: 5, display: "flex", alignItems: "center", gap: 8, height: 40, maxWidth: "calc(100% - 56px)", padding: shown?.kind === "selection" ? "0 6px 0 14px" : "0 14px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", boxSizing: "border-box", opacity: bar ? 1 : 0, transform: `translate(-50%, ${bar ? 0 : 8}px)`, transition: "opacity 140ms ease-out, transform 140ms ease-out", pointerEvents: bar ? "auto" : "none" }}
+        aria-hidden={notice ? undefined : true}
+        inert={notice ? undefined : true}
+        style={{ position: "absolute", left: "50%", bottom: 20, zIndex: 5, display: "flex", alignItems: "center", gap: 8, height: 40, maxWidth: "calc(100% - 56px)", padding: "0 14px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", boxSizing: "border-box", opacity: notice ? 1 : 0, transform: `translate(-50%, ${notice ? 0 : 8}px)`, transition: "opacity 140ms ease-out, transform 140ms ease-out", pointerEvents: notice ? "auto" : "none" }}
       >
-        {shown?.kind === "selection" ? (
-          <>
-            <span style={{ minWidth: 72, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{shown.count} selected</span>
-            <button type="button" onClick={() => setConfirm(selectedRows)} style={{ ...dangerOutlineBtn, height: 28, padding: "0 10px", fontSize: 12 }}>
-              <TrashIcon />
-              Remove
-            </button>
-            <button type="button" onClick={() => setSelected(new Set())} style={{ height: 28, padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text-2)", fontSize: 12, cursor: "pointer" }}>Clear</button>
-          </>
-        ) : shown?.kind === "notice" ? (
-          <span role="status" title={shown.notice.text} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: shown.notice.tone === "err" ? "var(--err)" : "var(--text)" }}>{shown.notice.text}</span>
-        ) : null}
+        {shownNotice && <span role="status" title={shownNotice.text} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: shownNotice.tone === "err" ? "var(--err)" : "var(--text)" }}>{shownNotice.text}</span>}
       </div>
 
       {confirm && <RemoveDialog entries={confirm} nameOf={shownName} onConfirm={() => remove(confirm)} onClose={() => setConfirm(null)} />}
