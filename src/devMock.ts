@@ -23,7 +23,6 @@ const now = () => Math.floor(Date.now() / 1000);
 let unlocked = false;
 let vaultExists = !flags.has("fresh");
 let master = "test";
-let helloOn = false;
 let identities: Any[] = [];
 let settings = { minimizeToTray: false, onboarded: !flags.has("onboarding") };
 
@@ -371,17 +370,13 @@ export function installDevMock() {
       // vault
       case "vault_exists": return vaultExists;
       case "vault_status": return unlocked;
-      case "hello_status": return { supported: true, enabled: helloOn, method: "Windows Hello" };
-      case "hello_enable": await sleep(600); helloOn = true; return null;
-      case "hello_disable": helloOn = false; return null;
-      case "hello_unlock": await sleep(500); if (!helloOn) throw "Windows Hello is not set up for this vault."; unlocked = true; return null;
       case "vault_unlock": if (p.master !== master && master) throw "Wrong master password"; unlocked = true; return null;
       case "vault_create": master = p.master; vaultExists = true; unlocked = true; return null;
       case "vault_lock": unlocked = false; shells.clear(); return null;
       case "vault_change_master": if (p.current !== master) throw "Current password is wrong"; master = p.new; return null;
       case "vault_reset":
         await sleep(600);
-        unlocked = false; vaultExists = false; helloOn = false; aiActive = false; identities = []; folders = [];
+        unlocked = false; vaultExists = false; aiActive = false; identities = []; folders = [];
         hosts.length = 0; secrets.length = 0; snippets.length = 0; knownHosts = []; shells.clear();
         return null;
       case "vault_export": await sleep(300); return null;

@@ -12,7 +12,7 @@ import { CheckIcon, SearchIcon } from "../icons";
 import { Markdown } from "../Markdown";
 import { Overlay, useModalLayer } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { HELLO_AUTO_KEY, RESET_WORD, dangerBtn, useVaultReset } from "../LockScreen";
+import { RESET_WORD, dangerBtn, useVaultReset } from "../LockScreen";
 import { RELEASES_URL, friendlyUpdateError, installUpdate, knownUpdate, rememberUpdate, updateLock } from "../../lib/updateLock";
 import type { PendingUpdate, UpdatePhase } from "../../lib/updateLock";
 import { SegGroup, segItem } from "../SegGroup";
@@ -564,8 +564,6 @@ type Note = { tone: "ok" | "err"; text: ReactNode; title?: string } | null;
 
 /* ---------- screen ---------- */
 
-let helloCache: api.HelloStatus | null = null;
-
 /**
  * onVaultImported: refresh hosts, keys and snippets after a vault import.
  * onVaultReset: the vault is gone, show the first start screen.
@@ -590,34 +588,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
   const [dataDir, setDataDir] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
   const [revealErr, setRevealErr] = useState("");
-  const [hello, setHello] = useState<api.HelloStatus | null>(helloCache);
-  const [helloBusy, setHelloBusy] = useState(false);
-  const [helloAuto, setHelloAuto] = useState(() => readJson(HELLO_AUTO_KEY, false));
-
-  function refreshHello() {
-    return api.helloStatus().then((st) => {
-      helloCache = st;
-      if (alive.current) setHello(st);
-      return st;
-    });
-  }
-
-  async function toggleHello() {
-    if (!hello || helloBusy) return;
-    setHelloBusy(true);
-    setDone(null);
-    try {
-      if (hello.enabled) await api.helloDisable();
-      else await api.helloEnable();
-      const st = await refreshHello();
-      setDone({ row: "hello", tone: "ok", text: st.enabled ? `${st.method} is set up.` : `${st.method} is off.` });
-    } catch (e) {
-      setDone({ row: "hello", tone: "err", text: errText(e) });
-    } finally {
-      setHelloBusy(false);
-    }
-  }
-
   const [version, setVersion] = useState("");
   const [changelog, setChangelog] = useState<string | null>(null);
   const [changelogErr, setChangelogErr] = useState("");
@@ -638,7 +608,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
 
   useEffect(() => {
     loadTray();
-    refreshHello().catch(() => {});
     api.dataDir().then((d) => alive.current && setDataDir(d)).catch(() => {});
     api.dataWarnings().then((w) => alive.current && setWarnings(w)).catch(() => {});
     getVersion().then((v) => alive.current && setVersion(v)).catch(() => {});
@@ -794,8 +763,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
     : trayErr
       ? { tone: "err", text: trayErr }
       : null;
-  const showHello = hello ? hello.supported : IS_WIN;
-  const helloMethod = hello?.method ?? "Windows Hello";
   const pendingNotes = pending?.notes ? (pending.notes.split("\n")[0].includes(pending.version) ? pending.notes : `## ${pending.version} - available\n\n${pending.notes}`) : "";
 
   const rows: RowDef[] = [
@@ -970,45 +937,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
         </div>
       ),
     },
-    ...(showHello
-      ? [
-          {
-            id: "hello", page: "Vault and security" as Page, label: helloMethod, hint: "Unlock without typing the master password. Changing the password turns it off", keywords: "windows hello touch id biometric pin quick unlock face fingerprint",
-            node: (
-              <div style={row}>
-                {noteHead("hello", helloMethod, "Unlock without typing the master password. Changing the password turns it off", doneOf("hello"))}
-                <div style={ctlBox}>
-                  <button type="button" disabled={!hello || helloBusy} onClick={() => void toggleHello()} style={withDisabled(rowBtn, !hello || helloBusy)}>
-                    <Stable text={helloBusy ? "Waiting…" : hello?.enabled ? "Turn off" : "Set up"} alts={["Set up", "Turn off", "Waiting…"]} />
-                  </button>
-                </div>
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(showHello && hello?.enabled
-      ? [
-          {
-            id: "hello-auto", page: "Vault and security" as Page, label: `Ask for ${helloMethod} on start`, hint: "The prompt opens as soon as Kestral starts locked", keywords: "windows hello touch id automatic prompt start",
-            node: (
-              <div style={row}>
-                {noteHead("hello-auto", `Ask for ${helloMethod} on start`, "The prompt opens as soon as Kestral starts locked", null)}
-                <div style={ctlBox}>
-                  <Toggle
-                    on={helloAuto}
-                    onChange={(v) => {
-                      setHelloAuto(v);
-                      writeJson(HELLO_AUTO_KEY, v);
-                    }}
-                    labelledBy={labelId("hello-auto")}
-                  />
-                </div>
-              </div>
-            ),
-          },
-        ]
-      : []),
     {
       id: "data-dir", page: "Vault and security", label: "Data folder", keywords: "location path files storage vault settings audit log",
       node: (
@@ -1206,7 +1134,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
           onChanged={() => {
             setDialog(null);
             setDone({ row: "master", tone: "ok", text: "Master password changed." });
-            refreshHello().catch(() => {});
           }}
         />
       )}

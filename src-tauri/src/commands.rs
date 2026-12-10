@@ -132,25 +132,17 @@ pub async fn vault_reset(
     state: State<'_, AppState>,
     sessions: State<'_, SftpSessions>,
     transfers: State<'_, crate::sftp::Transfers>,
-    hello: State<'_, crate::hello::Hello>,
 ) -> Result<()> {
     lock_everything(&state.services, &sessions, &transfers);
     state.services.policy.disable();
     let dir = state.mcp_token_path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-    let hello = hello.inner().clone();
-    crate::util::blocking(move || {
-        wipe_data(&dir)?;
-        hello.forget();
-        Ok(())
-    })
-    .await?;
+    crate::util::blocking(move || wipe_data(&dir)).await?;
     app.restart()
 }
 
 #[tauri::command]
 pub async fn vault_change_master(
     state: State<'_, AppState>,
-    hello: State<'_, crate::hello::Hello>,
     current: String,
     new: String,
 ) -> Result<()> {
@@ -162,7 +154,6 @@ pub async fn vault_change_master(
     })
     .await
     .map_err(|e| AppError::Other(e.to_string()))??;
-    hello.forget();
     Ok(())
 }
 

@@ -269,7 +269,8 @@ pub fn run() {
 
             let vault = Arc::new(vault::Vault::new(vault_path));
             known_hosts::init(vault.clone());
-            app.manage(hello::Hello::new(base_dir.join("hello.json")));
+            let retired = base_dir.clone();
+            std::thread::spawn(move || hello::retire(&retired));
             let audit = Arc::new(audit::AuditLog::new(
                 base_dir.join("audit.log"),
                 vault.clone(),
@@ -428,10 +429,6 @@ pub fn run() {
             commands::secret_list,
             commands::secret_delete,
             commands::secret_copy,
-            hello::hello_status,
-            hello::hello_enable,
-            hello::hello_disable,
-            hello::hello_unlock,
             commands::snippet_folder_list,
             commands::snippet_folder_add,
             commands::snippet_folder_rename,

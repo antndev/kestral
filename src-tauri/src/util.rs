@@ -196,7 +196,6 @@ folder: without vault.json your hosts, keys and passwords are gone.
 vault.json            Your vault. Hosts, keys, passwords, snippets and known
                       hosts, encrypted with your master password.
 audit.log             Encrypted log of what you and the AI ran on your servers.
-hello.json            Windows Hello unlock, only when you turned it on.
 mcp_token             Access token for the local AI connection.
 ai_state              Whether AI access is on, and until when.
 ai_caps.json          What the AI may do, only when you changed the defaults.

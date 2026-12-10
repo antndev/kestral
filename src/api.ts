@@ -160,15 +160,6 @@ export const vaultExists = () => invoke<boolean>("vault_exists");
 export const vaultStatus = () => invoke<boolean>("vault_status");
 export const vaultCreate = (master: string) => invoke<void>("vault_create", { master });
 export const vaultUnlock = (master: string) => invoke<void>("vault_unlock", { master });
-export interface HelloStatus {
-  supported: boolean;
-  enabled: boolean;
-  method: string;
-}
-export const helloStatus = () => invoke<HelloStatus>("hello_status");
-export const helloEnable = () => invoke<void>("hello_enable");
-export const helloDisable = () => invoke<void>("hello_disable");
-export const helloUnlock = () => invoke<void>("hello_unlock");
 export const vaultLock = () => invoke<void>("vault_lock");
 /** Deletes the vault and everything in it. The app restarts empty. */
 export const vaultReset = () => invoke<void>("vault_reset");

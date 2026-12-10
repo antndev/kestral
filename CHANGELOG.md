@@ -3,6 +3,11 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.42 - 2026-12-10
+
+### Removed
+- Windows Hello unlock. On the first start Kestral deletes its Windows Hello key and the file that held the wrapped vault key; unlock with your master password.
+
 ## 0.2.41 - 2026-12-10
 
 ### Fixed

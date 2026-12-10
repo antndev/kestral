@@ -219,47 +219,6 @@ impl Vault {
         Ok((key, salt, data, outdated))
     }
 
-    fn decrypt_file_with_key(path: &std::path::Path, key: &[u8; 32]) -> Result<([u8; 16], BTreeMap<String, Record>)> {
-        let raw = std::fs::read(path)?;
-        let file: VaultFile = serde_json::from_slice(&raw)?;
-        let salt_vec = b64().decode(&file.header.salt).map_err(|_| AppError::Crypto)?;
-        let nonce_vec = b64().decode(&file.header.nonce).map_err(|_| AppError::Crypto)?;
-        let ct = b64().decode(&file.ciphertext).map_err(|_| AppError::Crypto)?;
-        if salt_vec.len() != 16 || nonce_vec.len() != 24 {
-            return Err(AppError::Crypto);
-        }
-        let mut salt = [0u8; 16];
-        salt.copy_from_slice(&salt_vec);
-        let aad = serde_json::to_vec(&file.header)?;
-        let cipher = XChaCha20Poly1305::new_from_slice(key).map_err(|_| AppError::Crypto)?;
-        let plaintext = cipher
-            .decrypt(XNonce::from_slice(&nonce_vec), Payload { msg: &ct, aad: &aad })
-            .map_err(|_| AppError::VaultAuth)?;
-        let plaintext = Zeroizing::new(plaintext);
-        let data: BTreeMap<String, Record> = serde_json::from_slice(&plaintext)?;
-        Ok((salt, data))
-    }
-
-    /// The key that encrypts the vault file, for wrapping by a quick unlock method.
-    pub fn file_key(&self) -> Result<Zeroizing<[u8; 32]>> {
-        let guard = self.state.lock().unwrap();
-        let unlocked = guard.as_ref().ok_or(AppError::VaultLocked)?;
-        Ok(unlocked.key.clone())
-    }
-
-    pub fn unlock_with_key(&self, key: &[u8; 32]) -> Result<()> {
-        if !self.exists() {
-            return Err(AppError::VaultMissing);
-        }
-        let (salt, data) = Vault::decrypt_file_with_key(&self.path, key)?;
-        let mut unlocked = Unlocked { key: Zeroizing::new(*key), salt, data };
-        if Self::ensure_dek(&mut unlocked) {
-            self.persist(&unlocked)?;
-        }
-        *self.state.lock().unwrap() = Some(unlocked);
-        Ok(())
-    }
-
     pub fn change_master(&self, current: &str, new: &str) -> Result<()> {
         let mut guard = self.state.lock().unwrap();
         let unlocked = guard.as_mut().ok_or(AppError::VaultLocked)?;

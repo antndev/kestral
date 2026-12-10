@@ -2,7 +2,7 @@ import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useMemo, u
 import * as api from "../../api";
 import type { AuthMethod, Host, SecretKind, SecretMeta, SshConfigHost } from "../../api";
 import { MONO, errText } from "../mock";
-import { FileIcon, HostsIcon, KeyIcon, LockIcon } from "../icons";
+import { FileIcon, HostsIcon, KeyIcon } from "../icons";
 import { DialogActions, Modal, btnPrimary, btnSecondary, inputStyle, withDisabled } from "./SettingsScreen";
 import { useAlive } from "../kit";
 import { NEW_HOST_EXTRAS, linkProxyJumps } from "../hostImport";
@@ -517,41 +517,6 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
   const [dialog, setDialog] = useState<null | "config" | "keys">(null);
   const [cfgNote, setCfgNote] = useState("");
   const [keysNote, setKeysNote] = useState("");
-  const [hello, setHello] = useState<api.HelloStatus | null>(null);
-  const [helloOffer, setHelloOffer] = useState(false);
-  const [helloBusy, setHelloBusy] = useState(false);
-  const [helloErr, setHelloErr] = useState("");
-  useEffect(() => {
-    let live = true;
-    api
-      .helloStatus()
-      .then((s) => {
-        if (!live) return;
-        setHello(s);
-        setHelloOffer(s.supported && !s.enabled);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  async function toggleHello() {
-    if (!hello || helloBusy) return;
-    setHelloBusy(true);
-    setHelloErr("");
-    try {
-      if (hello.enabled) await api.helloDisable();
-      else await api.helloEnable();
-      const s = await api.helloStatus();
-      if (alive.current) setHello(s);
-    } catch (e) {
-      if (alive.current) setHelloErr(errText(e));
-    } finally {
-      if (alive.current) setHelloBusy(false);
-    }
-  }
-
   const loadVault = useCallback(async () => {
     const [s, h] = await Promise.allSettled([api.secretList(), api.hostList()]);
     if (!alive.current) return;
@@ -668,7 +633,6 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
     : keys.kind === "ready" && keys.items.some((k) => !k.problem) ? <>Your keys from {path(SSH_DIR_LABEL)} are in the vault</>
     : keys.kind === "ready" && keys.items.length > 0 ? <>No supported keys in {path(SSH_DIR_LABEL)}</>
     : <>No keys in {path(SSH_DIR_LABEL)}</>;
-  const helloText = !hello ? "" : helloErr || (hello.enabled ? `${hello.method} is set up. Use it the next time you unlock.` : `Unlock with ${hello.method} instead of typing your master password.`);
 
   return (
     <main style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", overflow: "auto" }}>
@@ -737,18 +701,6 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
           </article>
         </div>
 
-        {helloOffer && hello && (
-          <div style={{ display: "flex", alignItems: "center", gap: 14, padding: 16, border: "1px solid var(--line)", borderRadius: 10 }}>
-            <span aria-hidden="true" style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 8, background: "var(--bg-raised)", color: "var(--text)" }}><LockIcon size={18} /></span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h2 style={cardTitle}>Protect your vault</h2>
-              <p role={helloErr ? "alert" : "status"} title={helloText} style={{ ...oneLine, margin: "4px 0 0", fontSize: 12, color: helloErr ? "var(--err)" : hello.enabled ? "var(--ok)" : "var(--text-2)" }}>{helloText}</p>
-            </div>
-            <button type="button" disabled={helloBusy} onClick={() => void toggleHello()} style={{ flex: "none", height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: helloBusy ? "default" : "pointer", opacity: helloBusy ? 0.6 : 1 }}>
-              <Stable text={helloBusy ? "Waiting…" : hello.enabled ? "Turn off" : "Set up"} alts={["Set up", "Turn off", "Waiting…"]} />
-            </button>
-          </div>
-        )}
       </div>
 
       {dialog === "config" && cfg.kind === "ready" && (

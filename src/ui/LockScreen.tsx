@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import * as api from "../api";
-import { IS_MAC, SANS, errText, readJson } from "./mock";
+import { IS_MAC, SANS, errText } from "./mock";
 import { WindowControls } from "./Shell";
 import bird from "../assets/bird.png";
-
-export const HELLO_AUTO_KEY = "kestral-hello-auto";
 
 const shakeAnim = (n: number) => (n ? `${n % 2 ? "kst-shake-a" : "kst-shake-b"} 300ms ease-in-out` : undefined);
 
@@ -22,17 +20,6 @@ const smallBtn: CSSProperties = { display: "grid", placeItems: "center", height:
 
 function Spinner() {
   return <span aria-hidden="true" data-keep-motion style={{ width: 16, height: 16, border: "2px solid color-mix(in srgb, currentColor 25%, transparent)", borderTopColor: "currentColor", borderRadius: "50%", boxSizing: "border-box", animation: "kst-spin 0.7s linear infinite" }} />;
-}
-
-function PasskeyIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="9.5" cy="7.5" r="3.5" />
-      <path d="M3 20c0-3.6 2.9-6.5 6.5-6.5 1.1 0 2.2.3 3.1.8" />
-      <circle cx="17.5" cy="14" r="2.5" />
-      <path d="M17.5 16.5V22M17.5 19.5h2M17.5 21.5h1.5" />
-    </svg>
-  );
 }
 
 function CapsIcon() {
@@ -94,7 +81,6 @@ export function useVaultReset(onDone: () => void | Promise<void>) {
     setBusy(true);
     setErr("");
     try {
-      localStorage.removeItem(HELLO_AUTO_KEY);
       await api.vaultReset();
       await onDone();
     } catch (e) {
@@ -152,7 +138,7 @@ function ResetView({ onBack, onDone }: { onBack(): void; onDone(): void | Promis
   );
 }
 
-export function LockScreen({ className, exists, error, autoHello, onUnlocked }: { className: string; exists: boolean; error?: string; autoHello?: boolean; onUnlocked: () => void | Promise<void> }) {
+export function LockScreen({ className, exists, error, onUnlocked }: { className: string; exists: boolean; error?: string; onUnlocked: () => void | Promise<void> }) {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [err, setErr] = useState("");
@@ -162,24 +148,8 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
   const [caps, setCaps] = useState(false);
   const [focus, setFocus] = useState<"pw" | "pw2" | null>(null);
   const [reveal, setReveal] = useState(false);
-  const [hello, setHello] = useState<api.HelloStatus | null>(null);
-  const [helloBusy, setHelloBusy] = useState(false);
-  const [helloErr, setHelloErr] = useState("");
   const [resetting, setResetting] = useState(false);
   const pwRef = useRef<HTMLInputElement | null>(null);
-  const prompted = useRef(false);
-
-  useEffect(() => {
-    if (!exists) return;
-    let live = true;
-    api
-      .helloStatus()
-      .then((s) => live && setHello(s))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [exists]);
 
   const fail = (e: unknown, where: "pw" | "pw2" = "pw") => {
     setErr(errText(e));
@@ -187,39 +157,10 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
     setShake((n) => n + 1);
   };
 
-  async function unlockWithHello() {
-    if (helloBusy || busy) return;
-    setErr("");
-    setHelloErr("");
-    setHelloBusy(true);
-    try {
-      await api.helloUnlock();
-      await onUnlocked();
-      setHelloBusy(false);
-    } catch (e) {
-      const msg = errText(e);
-      if (!/was canceled/i.test(msg)) setHelloErr(msg);
-      setHelloBusy(false);
-      pwRef.current?.focus();
-      api
-        .helloStatus()
-        .then(setHello)
-        .catch(() => {});
-    }
-  }
-
-  useEffect(() => {
-    if (!hello?.enabled || !autoHello || prompted.current || !readJson(HELLO_AUTO_KEY, false)) return;
-    prompted.current = true;
-    void unlockWithHello();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hello?.enabled, autoHello]);
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || !pw) return;
     setErr("");
-    setHelloErr("");
     if (!exists && pw.length < 8) {
       fail("Use at least 8 characters.");
       return;
@@ -247,7 +188,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
   }
 
   const onKey = (e: ReactKeyboardEvent) => setCaps(e.getModifierState("CapsLock"));
-  const shown = exists ? helloErr || error : err || error;
+  const shown = exists ? error : err || error;
   const ready = !!pw && (exists || !!pw2);
 
   const field = (id: "pw" | "pw2", label: string, eye: boolean) => {
@@ -292,7 +233,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
   };
 
   const note = (
-    <div role={shown ? "alert" : undefined} title={shown || undefined} style={{ position: "absolute", left: 0, right: 0, top: exists && !hello?.enabled ? "calc(100% - 44px)" : "100%", marginTop: exists && !hello?.enabled ? 4 : 14, fontSize: 12, lineHeight: "18px", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: shown ? "var(--err)" : "var(--text-3)" }}>
+    <div role={shown ? "alert" : undefined} title={shown || undefined} style={{ position: "absolute", left: 0, right: 0, top: "100%", marginTop: 16, fontSize: 12, lineHeight: "18px", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: shown ? "var(--err)" : "var(--text-3)" }}>
       {shown || (exists ? "" : "There is no way to recover it if you forget it.")}
     </div>
   );
@@ -314,7 +255,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
   }
 
   const forgot = exists && (
-    <button type="button" className="kst-lock-link" disabled={busy || helloBusy} onClick={() => setResetting(true)} style={{ ...footLink, cursor: "pointer" }}>
+    <button type="button" className="kst-lock-link" disabled={busy} onClick={() => setResetting(true)} style={{ ...footLink, cursor: "pointer" }}>
       {FORGOT}
     </button>
   );
@@ -334,16 +275,6 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
         <button type="submit" disabled={!ready || busy} style={{ ...primary, opacity: ready || busy ? 1 : 0.5, cursor: ready && !busy ? "pointer" : "default" }}>
           {busy ? <Spinner /> : exists ? "Unlock" : "Create vault"}
         </button>
-        {exists && (
-          <div style={{ height: 44 }}>
-            {hello?.enabled && (
-              <button type="button" disabled={helloBusy || busy} onClick={() => void unlockWithHello()} style={{ ...secondary, cursor: helloBusy || busy ? "default" : "pointer" }}>
-                {helloBusy ? <Spinner /> : <PasskeyIcon />}
-                Unlock with {hello.method}
-              </button>
-            )}
-          </div>
-        )}
         {note}
       </form>
     </LockFrame>
@@ -358,7 +289,6 @@ export function LockingScreen({ className }: { className: string }) {
         <h1 style={title}>Welcome back!</h1>
         <div style={{ ...fieldBox, padding: "0 13px", fontSize: 16, color: "var(--text-3)" }}>Password</div>
         <div style={{ ...primary, opacity: 0.5 }}>Unlock</div>
-        <div style={{ height: 44 }} />
       </div>
     </LockFrame>
   );

@@ -116,20 +116,16 @@ export default function RealApp() {
     };
   }, []);
 
-  const lockedByHand = useRef(false);
   const cls = theme === "light" ? "t-light" : "t-dark";
   const screen =
     exists === null ? (
       <BootScreen className={cls} error={bootError} onRetry={() => void refreshVault()} />
     ) : !unlocked ? (
-      <LockScreen className={cls} exists={exists} error={bootError} autoHello={!lockedByHand.current} onUnlocked={refreshVault} />
+      <LockScreen className={cls} exists={exists} error={bootError} onUnlocked={refreshVault} />
     ) : (
       <Workspace
         theme={theme}
-        onLocked={() => {
-          lockedByHand.current = true;
-          return refreshVault();
-        }}
+        onLocked={refreshVault}
       />
     );
   return (
