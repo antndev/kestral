@@ -273,9 +273,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   const [changedOpen, setChangedOpen] = useState<{ info: HostKeyChanged; saved: KnownHostEntry[] } | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [settingsKey, setSettingsKey] = useState(0);
-  const [aiActive, setAiActive] = useState(false);
-  const [aiUntil, setAiUntil] = useState<number | null>(null);
-  const [aiPoke, setAiPoke] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(0);
   const autostarted = useRef(false);
@@ -378,28 +375,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       window.clearInterval(every);
     };
   }, [toast]);
-
-  // AI status for the sidebar indicator.
-  useEffect(() => {
-    let alive = true;
-    const tick = async () => {
-      try {
-        const s = await api.aiStatus();
-        if (!alive) return;
-        setAiActive(s.active);
-        const until = s.active && s.expires_at ? Date.parse(s.expires_at) : NaN;
-        setAiUntil(Number.isFinite(until) ? until : null);
-      } catch {
-        /* locked */
-      }
-    };
-    void tick();
-    const t = window.setInterval(tick, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(t);
-    };
-  }, [aiPoke]);
 
   // Backend events.
   useEffect(() => {
@@ -1266,10 +1241,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
         onDismissChanged={(c) => setChangedKeys((l) => l.filter((x) => !(x.host === c.host && x.port === c.port && x.fingerprint === c.fingerprint)))}
       />
     );
-  else if (section === "ai") sectionBody = <AiScreen hosts={hosts} onHostsChanged={refreshHosts} onAiChanged={(on) => {
-        setAiActive(on);
-        setAiPoke((n) => n + 1);
-      }} />;
+  else if (section === "ai") sectionBody = <AiScreen hosts={hosts} onHostsChanged={refreshHosts} />;
   else if (section === "settings") sectionBody = <SettingsScreen key={settingsKey} onVaultImported={refreshAll} onVaultReset={onLocked} />;
   else sectionBody = <LogsScreen />;
 
@@ -1283,8 +1255,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       tabs={tabs}
       activeTab={activeTab}
       sidebarOpen={sidebarOpen}
-      aiActive={aiActive}
-      aiUntil={aiUntil}
       updateReady={updateReady}
       onUpdate={() => {
         showSettingsPage("About");

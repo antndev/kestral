@@ -56,28 +56,6 @@ const SIDEBAR_W = 240;
 const SLIDE_MS = 240;
 const slide = (prop: string) => `${prop} ${SLIDE_MS}ms var(--ease-out)`;
 
-function useNow(on: boolean, every: number) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const t = window.setInterval(() => setNow(Date.now()), every);
-    return () => window.clearInterval(t);
-  }, [on, every]);
-  return now;
-}
-
-function AiLive({ until }: { until: number | null }) {
-  const now = useNow(until !== null, 15000);
-  const mins = until === null ? null : Math.max(1, Math.ceil((until - now) / 60000));
-  const left = mins === null ? "" : mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-  return (
-    <span title={mins === null ? "AI access is on" : `AI access is on, turns off in ${left}`} style={{ flex: "none", color: "var(--ok)", fontSize: 11, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
-      {left || "On"}
-    </span>
-  );
-}
-
 function useMacInset() {
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -506,15 +484,11 @@ export type DragHost = (e: React.MouseEvent, id: string, label: string) => void;
 function Sidebar({
   section,
   vaultActive,
-  aiActive,
-  aiUntil,
   onSelect,
   onOpenPalette,
 }: {
   section: SectionId;
   vaultActive: boolean;
-  aiActive: boolean;
-  aiUntil: number | null;
   onSelect: (s: SectionId) => void;
   onOpenPalette: () => void;
 }) {
@@ -549,7 +523,6 @@ function Sidebar({
         {pill && <span aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, right: 0, height: pill.h, borderRadius: 6, background: "var(--sel)", opacity: pill.on ? 1 : 0, transform: `translateY(${pill.top}px)`, transition: !ready ? "none" : pill.jump ? "opacity 120ms" : "transform 240ms var(--ease-out), opacity 120ms", pointerEvents: "none" }} />}
         {NAV.map((n) => {
           const active = vaultActive && section === n.id;
-          const hot = n.id === "ai" && aiActive;
           return (
             <button
               key={n.id}
@@ -561,7 +534,6 @@ function Sidebar({
             >
               <span data-nav-icon style={{ display: "flex" }}>{n.icon}</span>
               <span style={{ flex: 1 }}>{n.label}</span>
-              {hot && <AiLive until={aiUntil} />}
             </button>
           );
         })}
@@ -577,8 +549,6 @@ export function Shell({
   tabs,
   activeTab,
   sidebarOpen,
-  aiActive,
-  aiUntil = null,
   updateReady,
   onUpdate,
   onToggleSidebar,
@@ -599,8 +569,6 @@ export function Shell({
   tabs: Tab[];
   activeTab: string;
   sidebarOpen: boolean;
-  aiActive: boolean;
-  aiUntil?: number | null;
   updateReady: boolean;
   onUpdate: () => void;
   onToggleSidebar: () => void;
@@ -648,7 +616,7 @@ export function Shell({
       </div>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div inert={!sidebarOpen || undefined} style={{ display: "flex", width: sidebarOpen ? SIDEBAR_W : 0, flex: "none", overflow: "hidden", transition: slide("width") }}>
-          <Sidebar section={section} vaultActive={vaultActive} aiActive={aiActive} aiUntil={aiUntil} onSelect={onSelectSection} onOpenPalette={onOpenPalette} />
+          <Sidebar section={section} vaultActive={vaultActive} onSelect={onSelectSection} onOpenPalette={onOpenPalette} />
         </div>
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>{children}</div>
       </div>

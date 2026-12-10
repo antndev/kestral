@@ -198,15 +198,13 @@ function subscribeStops(f: () => void) {
 
 watchStops();
 
-function MasterCard({ onAiChanged }: { onAiChanged?(active: boolean): void }) {
+function MasterCard() {
   const { aiMinutes, setAiMinutes } = usePrefs();
   const alive = useAlive();
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const seq = useRef(0);
-  const changedRef = useRef(onAiChanged);
-  changedRef.current = onAiChanged;
   const durationTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(durationTimer.current), []);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -284,7 +282,6 @@ function MasterCard({ onAiChanged }: { onAiChanged?(active: boolean): void }) {
       if (on) setStop(null);
       const s = await api.aiStatus();
       lastStart = on ? { minutes, expires: s.expires_at } : null;
-      changedRef.current?.(s.active);
       if (!alive.current) return;
       setStatus(s);
       setLoadErr(null);
@@ -817,7 +814,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
   );
 }
 
-export function AiScreen({ hosts, onHostsChanged, onAiChanged }: { hosts: Host[]; onHostsChanged(): void; onAiChanged?(active: boolean): void }) {
+export function AiScreen({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged(): void }) {
   const refreshHostsRef = useRef(onHostsChanged);
   refreshHostsRef.current = onHostsChanged;
   useEffect(() => {
@@ -831,7 +828,7 @@ export function AiScreen({ hosts, onHostsChanged, onAiChanged }: { hosts: Host[]
       <ScreenHeader title="AI access" />
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "12px 28px 28px" }}>
         <div style={{ maxWidth: 760, margin: "0 auto" }}>
-          <MasterCard onAiChanged={onAiChanged} />
+          <MasterCard />
           <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} />
           <CapsCard />
           <ProtectedCard />

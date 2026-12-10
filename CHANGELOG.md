@@ -3,6 +3,13 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.46 - 2026-12-10
+
+### Changed
+- The sidebar no longer shows any AI status. AI access shows it in its own screen.
+- Keys open as a calm view like passwords and identities, with Copy public key, Edit and more actions. Edit changes the name and the comment.
+- Passwords can be renamed in their edit form. Hosts and identities that use them follow the new name.
+
 ## 0.2.45 - 2026-12-10
 
 ### Changed

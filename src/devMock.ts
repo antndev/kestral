@@ -394,6 +394,7 @@ export function installDevMock() {
       // secrets
       case "secret_list": return JSON.parse(JSON.stringify(secrets));
       case "secret_put": { const i = secrets.findIndex((s) => s.id === p.id); if (i >= 0) secrets[i] = { id: p.id, kind: p.kind }; else secrets.push({ id: p.id, kind: p.kind }); return null; }
+      case "secret_copy": { const f = secrets.find((s) => s.id === p.from); if (!f || secrets.some((s) => s.id === p.to)) throw new Error("Copy failed"); secrets.push({ id: p.to, kind: f.kind }); return null; }
       case "secret_delete": { const i = secrets.findIndex((s) => s.id === p.id); if (i >= 0) secrets.splice(i, 1); return null; }
       case "secret_reveal": return secrets.find((s) => s.id === p.id)?.kind === "password" ? "hunter2" : `-----BEGIN OPENSSH PRIVATE KEY-----\nMOCK-${p.id}\n-----END OPENSSH PRIVATE KEY-----`;
       case "key_set_comment": return null;
