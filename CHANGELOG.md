@@ -3,6 +3,11 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.41 - 2026-12-10
+
+### Fixed
+- The lock screen password field on macOS shows dots again instead of empty boxes.
+
 ## 0.2.40 - 2026-12-10
 
 ### Fixed
