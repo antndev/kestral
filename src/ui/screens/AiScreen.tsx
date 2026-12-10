@@ -8,7 +8,7 @@ import { MONO, errText } from "../mock";
 import { PlusIcon, TrashIcon, WarningIcon } from "../icons";
 import { ConfirmDialog } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { ListFilter, ScreenHeader, oneLine, pageBtn, smallBtn, td, th, useAlive } from "../kit";
+import { ListFilter, ScreenHeader, navItem, oneLine, pageBody, pageBtn, pageColumn, pageNav, pageTitle, smallBtn, td, th, useAlive } from "../kit";
 
 const DURATIONS = [
   { minutes: 15, label: "15m" },
@@ -150,8 +150,8 @@ function Segmented<T extends string | number>({
 function Group({ title, note, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
     <section>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12, margin: "18px 0 8px" }}>
-        <h2 style={{ margin: 0, flex: "none", fontSize: 12, fontWeight: 500, color: "var(--text-2)" }}>{title}</h2>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, margin: "0 0 8px" }}>
+        <h2 style={{ ...pageTitle, margin: 0, flex: "none" }}>{title}</h2>
         <span data-selectable aria-live="polite" title={note ?? undefined} style={{ ...oneLine, flex: 1, textAlign: "right", fontSize: 12, color: "var(--err)" }}>
           {note}
         </span>
@@ -329,7 +329,7 @@ function MasterCard() {
   const toggleTitle = !status ? (loadErr ? "AI status unavailable" : "Checking AI status") : busy ? "Saving…" : undefined;
 
   return (
-    <div>
+    <Group title="General">
       <div style={row}>
         <div style={rowHead}>
           <span style={{ fontWeight: 500 }}>AI access</span>
@@ -363,7 +363,7 @@ function MasterCard() {
           <Segmented label="Duration" value={selected} options={options} onChange={pickDuration} reselect={active} title={busy ? "Saving…" : active ? "Picking a limit restarts the timer" : undefined} />
         </div>
       </div>
-    </div>
+    </Group>
   );
 }
 
@@ -505,7 +505,7 @@ function CapsCard() {
   }
 
   return (
-    <Group title="What the AI may do" note={err}>
+    <Group title="Allowed actions" note={err}>
       {CAPS.map((c) => (
         <div key={c.key} style={row}>
           <div style={rowHead}>
@@ -733,7 +733,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
   };
 
   return (
-    <Group title="Per-host permission" note={err}>
+    <Group title="Hosts" note={err}>
       {hosts.length === 0 ? (
         <p style={{ ...sub, margin: 0, padding: "12px 0" }}>No hosts yet.</p>
       ) : (
@@ -814,7 +814,10 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
   );
 }
 
+const AI_PAGES = ["General", "Hosts", "Allowed actions", "Protected paths", "Claude Code"] as const;
+
 export function AiScreen({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged(): void }) {
+  const [page, setPage] = useState<(typeof AI_PAGES)[number]>("General");
   const refreshHostsRef = useRef(onHostsChanged);
   refreshHostsRef.current = onHostsChanged;
   useEffect(() => {
@@ -826,14 +829,19 @@ export function AiScreen({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChan
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <ScreenHeader title="AI access" />
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "12px 28px 28px" }}>
-        <div style={{ maxWidth: 760, margin: "0 auto" }}>
-          <MasterCard />
-          <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} />
-          <CapsCard />
-          <ProtectedCard />
-          <SkillCard />
-        </div>
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <nav aria-label="AI access sections" style={pageNav}>
+          {AI_PAGES.map((n) => (
+            <button key={n} type="button" data-nav aria-current={page === n ? "page" : undefined} onClick={() => setPage(n)} style={navItem(page === n)}>
+              {n}
+            </button>
+          ))}
+        </nav>
+        <section key={page} data-anim="screen" aria-label={page} style={pageBody}>
+          <div style={pageColumn}>
+            {page === "General" ? <MasterCard /> : page === "Hosts" ? <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} /> : page === "Allowed actions" ? <CapsCard /> : page === "Protected paths" ? <ProtectedCard /> : <SkillCard />}
+          </div>
+        </section>
       </div>
     </main>
   );

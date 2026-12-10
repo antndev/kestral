@@ -16,7 +16,7 @@ import { RESET_WORD, dangerBtn, useVaultReset } from "../LockScreen";
 import { RELEASES_URL, friendlyUpdateError, installUpdate, knownUpdate, rememberUpdate, updateLock } from "../../lib/updateLock";
 import type { PendingUpdate, UpdatePhase } from "../../lib/updateLock";
 import { SegGroup, segItem } from "../SegGroup";
-import { ScreenHeader, useAlive, useNotice } from "../kit";
+import { ScreenHeader, navItem, pageBody, pageColumn, pageNav, pageTitle, useAlive, useNotice } from "../kit";
 import { Select } from "../Select";
 
 /* ---------- shared bits (also used by WelcomeScreen) ---------- */
@@ -1075,7 +1075,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       <ScreenHeader title="Settings" />
 
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
-        <nav aria-label="Settings sections" style={{ flex: "0 0 280px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>
+        <nav aria-label="Settings sections" style={pageNav}>
           <label style={{ display: "flex", alignItems: "center", gap: 6, height: 32, flex: "none", marginBottom: 6, padding: "0 10px", border: `1px solid ${searchFocus ? "var(--focus)" : "var(--line)"}`, borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text-2)", boxSizing: "border-box" }}>
             <SearchIcon size={14} />
             <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Search settings</span>
@@ -1100,27 +1100,27 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
             const active = !q && page === n;
             const dim = !!q && !pagesWithHits.has(n);
             return (
-              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={{ height: 32, flex: "none", padding: "0 10px", border: 0, borderRadius: 6, background: active ? "var(--sel)" : undefined, color: dim ? "var(--text-3)" : "var(--text)", textAlign: "left", cursor: "pointer" }}>{n}</button>
+              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={navItem(active, dim)}>{n}</button>
             );
           })}
         </nav>
 
-        <section key={q ? "search" : page} data-anim="screen" aria-label="Settings" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "24px 28px 28px", overflow: "auto", boxSizing: "border-box" }}>
-          <div style={{ width: "100%", maxWidth: 760 }}>
+        <section key={q ? "search" : page} data-anim="screen" aria-label="Settings" style={pageBody}>
+          <div style={pageColumn}>
             {q ? (
               hits.length === 0 ? (
                 <p style={{ margin: 0, color: "var(--text-2)" }}>No settings match “{query.trim()}”.</p>
               ) : (
                 PAGES.filter((pg) => pagesWithHits.has(pg)).map((pg, i) => (
                   <section key={pg} style={{ marginTop: i ? 24 : 0 }}>
-                    <h2 style={{ margin: "0 0 8px", fontSize: 16, fontWeight: 600 }}>{pg}</h2>
+                    <h2 style={pageTitle}>{pg}</h2>
                     {renderRows(hits.filter((r) => r.page === pg))}
                   </section>
                 ))
               )
             ) : (
               <>
-                <h2 style={{ margin: "0 0 8px", fontSize: 16, fontWeight: 600 }}>{page}</h2>
+                <h2 style={pageTitle}>{page}</h2>
                 {renderRows(rows.filter((r) => r.page === page))}
               </>
             )}

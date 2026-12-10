@@ -71,6 +71,12 @@ export function whenLeft(then: () => void, always = false) {
   void leave().then((ok) => (ok || always) && then());
 }
 
+export const pageNav: CSSProperties = { flex: "0 0 280px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" };
+export const pageBody: CSSProperties = { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "24px 28px 28px", overflow: "auto", boxSizing: "border-box" };
+export const pageColumn: CSSProperties = { width: "100%", maxWidth: 760, margin: "0 auto" };
+export const pageTitle: CSSProperties = { margin: "0 0 8px", fontSize: 16, fontWeight: 600 };
+export const navItem = (active: boolean, dim = false): CSSProperties => ({ height: 32, flex: "none", padding: "0 10px", border: 0, borderRadius: 6, background: active ? "var(--sel)" : undefined, color: dim ? "var(--text-3)" : "var(--text)", textAlign: "left", cursor: "pointer" });
+
 export function ScreenHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <>

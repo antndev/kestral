@@ -3,6 +3,12 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.47 - 2026-12-10
+
+### Changed
+- AI access is built exactly like Settings, with its pages listed on the left: General, Hosts, Allowed actions, Protected paths and Claude Code.
+- Settings and AI access keep their content centred when the sidebar is hidden.
+
 ## 0.2.46 - 2026-12-10
 
 ### Changed
