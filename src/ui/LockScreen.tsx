@@ -9,9 +9,9 @@ export const HELLO_AUTO_KEY = "kestral-hello-auto";
 
 const shakeAnim = (n: number) => (n ? `${n % 2 ? "kst-shake-a" : "kst-shake-b"} 300ms ease-in-out` : undefined);
 
-const title: CSSProperties = { margin: "0 0 10px", textAlign: "center", fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em" };
+const title: CSSProperties = { margin: "0 0 12px", textAlign: "center", fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em" };
 const fieldBox: CSSProperties = { display: "flex", alignItems: "center", height: 44, border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-sunken)", boxSizing: "border-box", transition: "border-color 160ms" };
-const wide: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 40, width: "100%", borderRadius: 8, fontSize: 14, boxSizing: "border-box" };
+const wide: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 44, width: "100%", borderRadius: 8, fontSize: 16, boxSizing: "border-box" };
 const primary: CSSProperties = { ...wide, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
 const secondary: CSSProperties = { ...wide, border: "1px solid var(--line)", background: "transparent", color: "var(--text)" };
 export const dangerBtn: CSSProperties = { border: "1px solid color-mix(in srgb, var(--err) 45%, transparent)", background: "color-mix(in srgb, var(--err) 14%, transparent)", color: "var(--err)", fontWeight: 500 };
@@ -21,7 +21,7 @@ const card: CSSProperties = { display: "flex", flexDirection: "column", gap: 16,
 const smallBtn: CSSProperties = { display: "grid", placeItems: "center", height: 32, padding: "0 16px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontSize: 13, fontWeight: 500, whiteSpace: "nowrap", boxSizing: "border-box" };
 
 function Spinner() {
-  return <span aria-hidden="true" style={{ width: 14, height: 14, border: "2px solid color-mix(in srgb, currentColor 25%, transparent)", borderTopColor: "currentColor", borderRadius: "50%", boxSizing: "border-box", animation: "kst-spin 0.7s linear infinite" }} />;
+  return <span aria-hidden="true" data-keep-motion style={{ width: 16, height: 16, border: "2px solid color-mix(in srgb, currentColor 25%, transparent)", borderTopColor: "currentColor", borderRadius: "50%", boxSizing: "border-box", animation: "kst-spin 0.7s linear infinite" }} />;
 }
 
 function PasskeyIcon() {
@@ -73,7 +73,7 @@ function LockFrame({ className, footer, children }: { className: string; footer?
         {IS_MAC ? <Brand /> : <WindowControls />}
       </header>
       <main style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", justifyContent: "center", alignItems: "center", padding: "0 24px 64px", overflow: "auto" }}>
-        <div style={{ width: "100%", maxWidth: 340 }}>{children}</div>
+        <div style={{ width: "100%", maxWidth: 320 }}>{children}</div>
         {footer}
       </main>
     </div>
@@ -117,7 +117,7 @@ function ResetView({ onBack, onDone }: { onBack(): void; onDone(): void | Promis
       onKeyDown={(e) => {
         if (e.key === "Escape" && !r.busy) onBack();
       }}
-      style={{ position: "relative", display: "flex", flexDirection: "column", gap: 10 }}>
+      style={{ position: "relative", display: "flex", flexDirection: "column", gap: 12 }}>
       <h1 style={{ ...title, margin: 0 }}>Reset Kestral</h1>
       <p style={{ margin: "0 0 6px", textAlign: "center", color: "var(--text-2)" }}>A forgotten password cannot be recovered. Resetting deletes every host, key, password, snippet and port forward on this computer.</p>
       <label style={{ display: "flex", alignItems: "center", gap: 8, height: 24, cursor: "pointer" }}>
@@ -136,7 +136,7 @@ function ResetView({ onBack, onDone }: { onBack(): void; onDone(): void | Promis
           onChange={(e) => r.setWord(e.target.value)}
           onFocus={() => setFocus(true)}
           onBlur={() => setFocus(false)}
-          style={{ flex: 1, minWidth: 0, height: "100%", padding: "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: 14, outline: "none" }}
+          style={{ flex: 1, minWidth: 0, height: "100%", padding: "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: 16, outline: "none" }}
         />
       </div>
       <button type="submit" disabled={!r.ready} style={{ ...wide, ...dangerBtn, opacity: r.ready || r.busy ? 1 : 0.5, cursor: r.ready ? "pointer" : "default" }}>
@@ -275,7 +275,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
           onKeyUp={onKey}
           onFocus={() => setFocus(id)}
           onBlur={() => setFocus(null)}
-          style={{ flex: 1, minWidth: 0, height: "100%", padding: eye ? "0 0 0 13px" : "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: 14, letterSpacing: value && !reveal ? "0.16em" : undefined, outline: "none" }}
+          style={{ flex: 1, minWidth: 0, height: "100%", padding: eye ? "0 0 0 13px" : "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: value && !reveal ? 26 : 16, letterSpacing: value && !reveal ? "0.02em" : undefined, outline: "none" }}
         />
         {caps && focus === id && (
           <span role="img" aria-label="Caps Lock is on" title="Caps Lock is on" style={{ display: "grid", placeItems: "center", width: 28, height: 36, marginRight: eye ? 0 : 8, flex: "none", color: "var(--warn)" }}>
@@ -292,7 +292,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
   };
 
   const note = (
-    <div role={shown ? "alert" : undefined} title={shown || undefined} style={{ position: "absolute", left: 0, right: 0, top: exists && !hello?.enabled ? "calc(100% - 40px)" : "100%", marginTop: exists && !hello?.enabled ? 4 : 14, fontSize: 12, lineHeight: "18px", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: shown ? "var(--err)" : "var(--text-3)" }}>
+    <div role={shown ? "alert" : undefined} title={shown || undefined} style={{ position: "absolute", left: 0, right: 0, top: exists && !hello?.enabled ? "calc(100% - 44px)" : "100%", marginTop: exists && !hello?.enabled ? 4 : 14, fontSize: 12, lineHeight: "18px", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: shown ? "var(--err)" : "var(--text-3)" }}>
       {shown || (exists ? "" : "There is no way to recover it if you forget it.")}
     </div>
   );
@@ -321,7 +321,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
 
   return (
     <LockFrame className={className} footer={forgot}>
-      <form onSubmit={submit} style={{ position: "relative", display: "flex", flexDirection: "column", gap: 10 }}>
+      <form onSubmit={submit} style={{ position: "relative", display: "flex", flexDirection: "column", gap: 12 }}>
         <h1 style={title}>{exists ? "Welcome back!" : "Welcome!"}</h1>
         {exists ? (
           <div style={{ animation: shakeAnim(shake) }}>{field("pw", "Password", true)}</div>
@@ -335,7 +335,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
           {busy ? <Spinner /> : exists ? "Unlock" : "Create vault"}
         </button>
         {exists && (
-          <div style={{ height: 40 }}>
+          <div style={{ height: 44 }}>
             {hello?.enabled && (
               <button type="button" disabled={helloBusy || busy} onClick={() => void unlockWithHello()} style={{ ...secondary, cursor: helloBusy || busy ? "default" : "pointer" }}>
                 {helloBusy ? <Spinner /> : <PasskeyIcon />}
@@ -354,11 +354,11 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
 export function LockingScreen({ className }: { className: string }) {
   return (
     <LockFrame className={className} footer={<span aria-hidden="true" style={footLink}>{FORGOT}</span>}>
-      <div role="status" aria-label="Locking" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div role="status" aria-label="Locking" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <h1 style={title}>Welcome back!</h1>
-        <div style={{ ...fieldBox, padding: "0 13px", fontSize: 14, color: "var(--text-3)" }}>Password</div>
+        <div style={{ ...fieldBox, padding: "0 13px", fontSize: 16, color: "var(--text-3)" }}>Password</div>
         <div style={{ ...primary, opacity: 0.5 }}>Unlock</div>
-        <div style={{ height: 40 }} />
+        <div style={{ height: 44 }} />
       </div>
     </LockFrame>
   );

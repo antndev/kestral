@@ -24,6 +24,7 @@ import { ChevronIcon, PlayIcon, PlusIcon, SnippetIcon, TrashIcon } from "../icon
 import { ItemMenu, MoreButton, useMenu, type MenuEntry, type MenuState } from "../Menu";
 import { CommandPreview, ConfirmDialog, Overlay, VisibleLine, useModalLayer } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
+import { Select } from "../Select";
 import {
   Block,
   Blocks,
@@ -1051,7 +1052,7 @@ export function SnippetsScreen({
                             iconColor={busy ? "var(--warn)" : undefined}
                             title={
                               <>
-                                {name || <span style={{ color: "var(--text-3)" }}>Untitled</span>}
+                                {name || <span style={{ color: "var(--text-2)" }}>Untitled</span>}
                                 {busy && <span style={srOnly}>, running</span>}
                               </>
                             }
@@ -1128,7 +1129,7 @@ export function SnippetsScreen({
                     </div>
                     <div>
                       <label htmlFor="sn-folder" style={fieldLabel}>Folder</label>
-                      <select
+                      <Select
                         id="sn-folder"
                         value={selected.folder}
                         onChange={(e) => {
@@ -1142,7 +1143,7 @@ export function SnippetsScreen({
                           <option key={f} value={f}>{f}</option>
                         ))}
                         <option value={NEW_FOLDER}>New folder…</option>
-                      </select>
+                      </Select>
                     </div>
                   </div>
 

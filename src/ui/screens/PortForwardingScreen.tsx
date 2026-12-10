@@ -3,12 +3,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import * as api from "../../api";
 import type { ForwardKind, Host, PortForward } from "../../api";
 import { errText } from "../mock";
-import { ForwardIcon, PlusIcon, TrashIcon } from "../icons";
+import { ForwardIcon, PlusIcon, TrashIcon, WarningIcon } from "../icons";
 import { ConfirmDialog as SharedConfirm } from "../overlays/Dialogs";
 import { ItemMenu, MoreButton, useMenu, type MenuState } from "../Menu";
 import { Stable } from "../Stable";
 import { SegGroup, segItem } from "../SegGroup";
 import { Block, Blocks, DetailHead, EditFooter, EmptyState, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, tabular, useLeave, whenLeft, type Fact } from "../kit";
+import { Select } from "../Select";
 
 const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const input: CSSProperties = { width: "100%", height: 32, padding: "0 10px", borderWidth: 1, borderStyle: "solid", borderColor: "var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
@@ -417,7 +418,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
                           if (el) itemRefs.current.set(it.id, el);
                           else itemRefs.current.delete(it.id);
                         }}
-                        icon={<ForwardIcon />}
+                        icon={err && !on ? <WarningIcon /> : <ForwardIcon />}
                         iconColor={on ? "var(--ok)" : err ? "var(--err)" : undefined}
                         title={<span title={it.name}>{it.name}</span>}
                         sub={<span title={routeOf(it)}>{routeOf(it)}</span>}
@@ -880,7 +881,7 @@ function RuleDetail({
               rows={[
                 [
                   "Start",
-                  <select
+                  <Select
                     aria-label="Start"
                     value={startModeOf(saved)}
                     disabled={saving}
@@ -891,7 +892,7 @@ function RuleDetail({
                       <option key={m} value={m}>{START_LABEL[m]}</option>
                     ))}
                     {startModeOf(saved) === "both" && <option value="both">{START_LABEL.both}</option>}
-                  </select>,
+                  </Select>,
                 ],
                 ["Reachable", reachOf(saved, hostName)],
               ]}
@@ -943,7 +944,7 @@ function RuleDetail({
         </div>
         <div style={{ minWidth: 0 }}>
           <label htmlFor="pf-via" style={fieldLabel}>Through host</label>
-          <select id="pf-via" value={throughHost ? draft.hostId : ""} onChange={(e) => set({ hostId: e.target.value })} aria-invalid={bad.hostId || undefined} style={field("hostId", { ...input, padding: "0 8px" })}>
+          <Select id="pf-via" value={throughHost ? draft.hostId : ""} onChange={(e) => set({ hostId: e.target.value })} aria-invalid={bad.hostId || undefined} style={field("hostId", { ...input, padding: "0 8px" })}>
             {!throughHost && (
               <option value="" disabled>
                 Choose a host
@@ -952,7 +953,7 @@ function RuleDetail({
             {hosts.map((h) => (
               <option key={h.id} value={h.id}>{h.name}</option>
             ))}
-          </select>
+          </Select>
         </div>
         <div style={addrPair}>
           <div style={{ minWidth: 0 }}>

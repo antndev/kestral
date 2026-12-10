@@ -302,12 +302,15 @@ button[data-nav]:active:not(:disabled):not([data-no-press]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not([data-keep-motion]),
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+  [data-keep-motion] {
+    animation-duration: 1.6s !important;
   }
 }
 

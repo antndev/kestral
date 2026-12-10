@@ -11,7 +11,7 @@ import { installDisposeGuard, oscLinkHandler } from "./lib/xtermGuard";
 import type { PaneInput, PaneStage } from "./ui/termBus";
 import { Menu } from "./ui/Menu";
 import type { MenuEntry } from "./ui/Menu";
-import { CheckIcon, WarningIcon } from "./ui/icons";
+import { WarningIcon } from "./ui/icons";
 import { IS_MAC, KEYS, errText, termFontStack } from "./ui/mock";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -201,7 +201,7 @@ function Spinner({ size, color, track }: { size: number; color: string; track: s
   const r = (size - w) / 2;
   const c = 2 * Math.PI * r;
   return (
-    <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: "none", animation: "kst-spin 0.8s linear infinite" }}>
+    <svg aria-hidden="true" data-keep-motion width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: "none", animation: "kst-spin 0.8s linear infinite" }}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={w} />
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={w} strokeLinecap="round" strokeDasharray={`${c * 0.3} ${c}`} />
     </svg>
@@ -910,28 +910,26 @@ export function SshTerminal(props: SshTerminalProps) {
       </div>
 
       {conn.kind === "connecting" && !conn.quiet && (
-        <div role="status" aria-live="polite" style={{ ...card, gap: 14 }}>
+        <div role="status" aria-live="polite" style={{ ...card, gap: 16 }}>
           <Spinner size={28} color={fg} track={line} />
-          <div style={{ fontWeight: 500 }}>Connecting to {name}</div>
-          {conn.steps.length > 0 && (
-            <ol aria-label="Connection progress" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6, fontSize: 12, color: dim, textAlign: "left" }}>
-              {conn.steps.map((s) => (
-                <li key={s.id} aria-current={s.done ? undefined : "step"} style={{ display: "flex", alignItems: "center", gap: 8, color: s.done ? dim : fg }}>
-                  {s.done ? (
-                    <span style={{ display: "flex", color: "var(--ok)" }}>
-                      <CheckIcon size={14} />
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <div style={{ fontWeight: 500 }}>Connecting to {name}</div>
+            <div style={{ height: 18, fontSize: 12, lineHeight: "18px", color: dim }}>
+              {(() => {
+                const cur = conn.steps.find((s) => !s.done) ?? conn.steps[conn.steps.length - 1];
+                return (
+                  cur && (
+                    <span style={{ position: "relative" }}>
+                      {cur.text}
+                      <span style={{ position: "absolute", left: "100%", top: 0, paddingLeft: 6, whiteSpace: "nowrap" }}>
+                        <Elapsed since={cur.at} color={dim} />
+                      </span>
                     </span>
-                  ) : (
-                    <span style={{ display: "flex", margin: "0 1px" }}>
-                      <Spinner size={12} color={fg} track={line} />
-                    </span>
-                  )}
-                  {s.text}
-                  {!s.done && <Elapsed since={s.at} color={dim} />}
-                </li>
-              ))}
-            </ol>
-          )}
+                  )
+                );
+              })()}
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => {

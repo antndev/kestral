@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { DotsIcon } from "./icons";
+import { CheckIcon, DotsIcon } from "./icons";
 
 type MenuItem = {
   label: string;
@@ -10,18 +10,24 @@ type MenuItem = {
   /** Tooltip, e.g. why the entry is disabled. */
   title?: string;
   danger?: boolean;
+  /** Set on every item of a pick-one list; the chosen one gets a check mark. */
+  checked?: boolean;
   onSelect(): void | Promise<void>;
 };
 
+type Heading = { heading: string };
+
 /** `null` renders a separator; leading, trailing and doubled separators are dropped. */
-export type MenuEntry = MenuItem | null | false | undefined;
+export type MenuEntry = MenuItem | Heading | null | false | undefined;
 
 export type MenuAnchor = { x: number; y: number } | { el: HTMLElement };
 
 type Open<K> = { anchor: MenuAnchor; key: K; fromButton: boolean };
 
-function tidy(entries: MenuEntry[]): (MenuItem | null)[] {
-  const out: (MenuItem | null)[] = [];
+const isItem = (e: MenuItem | Heading | null): e is MenuItem => !!e && !("heading" in e);
+
+function tidy(entries: MenuEntry[]): (MenuItem | Heading | null)[] {
+  const out: (MenuItem | Heading | null)[] = [];
   for (const e of entries) {
     if (e === false || e === undefined) continue;
     if (e === null && (out.length === 0 || out[out.length - 1] === null)) continue;
@@ -91,15 +97,17 @@ export function ItemMenu<K>({ menu, label, items }: { menu: MenuState<K>; label:
 }
 
 /** The one popup menu of the app: measured before it shows, flips to stay on screen, full keyboard support. */
-export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; label: string; items: MenuEntry[]; onClose(): void }) {
+export function Menu({ anchor, label, items, onClose, align = "end", minWidth = 180 }: { anchor: MenuAnchor; label: string; items: MenuEntry[]; onClose(): void; align?: "start" | "end"; minWidth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const [active, setActive] = useState(-1);
   const prevFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const typed = useRef({ text: "", at: 0 });
   const list = tidy(items);
-  const enabled = list.flatMap((it, i) => (it && !it.disabled ? [i] : []));
+  const enabled = list.flatMap((it, i) => (isItem(it) && !it.disabled ? [i] : []));
+  const picking = list.some((it) => isItem(it) && it.checked !== undefined);
 
   useLayoutEffect(() => {
     const m = ref.current?.getBoundingClientRect();
@@ -111,23 +119,29 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
     let above: number;
     if ("el" in anchor) {
       const b = anchor.el.getBoundingClientRect();
-      left = b.right - m.width;
+      left = align === "start" ? b.left : b.right - m.width;
       below = b.bottom + 4;
-      above = b.top - 4 - m.height;
+      above = b.top - 4;
     } else {
       left = anchor.x;
       below = anchor.y;
-      above = anchor.y - m.height;
+      above = anchor.y;
     }
-    setPos({ left: Math.max(8, Math.min(left, vw - m.width - 8)), top: below + m.height <= vh - 8 ? below : Math.max(8, above) });
-  }, [anchor]);
+    const room = vh - 8 - below;
+    const fitsBelow = m.height <= room || room >= above - 8;
+    const maxHeight = Math.min(m.height, fitsBelow ? room : above - 8);
+    setPos({ left: Math.max(8, Math.min(left, vw - m.width - 8)), top: fitsBelow ? below : above - maxHeight, maxHeight });
+  }, [anchor, align]);
 
   useEffect(() => {
     if (!pos) return;
-    const first = enabled[0];
+    const chosen = list.findIndex((it) => isItem(it) && it.checked && !it.disabled);
+    const first = chosen >= 0 ? chosen : enabled[0];
     if (first !== undefined) {
       setActive(first);
-      ref.current?.querySelector<HTMLButtonElement>(`[data-idx="${first}"]`)?.focus({ preventScroll: true });
+      const el = ref.current?.querySelector<HTMLButtonElement>(`[data-idx="${first}"]`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest" });
     } else ref.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos !== null]);
@@ -164,9 +178,26 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
     if (back?.isConnected) back.focus({ preventScroll: true });
   };
 
-  const focusItem = (i: number) => {
+  const focusItem = (i: number, scroll = false) => {
     setActive(i);
-    ref.current?.querySelector<HTMLButtonElement>(`[data-idx="${i}"]`)?.focus({ preventScroll: true });
+    const el = ref.current?.querySelector<HTMLButtonElement>(`[data-idx="${i}"]`);
+    el?.focus({ preventScroll: true });
+    if (scroll) el?.scrollIntoView({ block: "nearest" });
+  };
+
+  const typeAhead = (key: string) => {
+    const now = Date.now();
+    const t = typed.current;
+    t.text = now - t.at > 600 ? key : t.text + key;
+    t.at = now;
+    const q = t.text.toLowerCase();
+    const from = Math.max(0, enabled.indexOf(active));
+    const order = [...enabled.slice(t.text.length > 1 ? from : from + 1), ...enabled.slice(0, from + 1)];
+    const hit = order.find((i) => {
+      const it = list[i];
+      return isItem(it) && it.label.toLowerCase().startsWith(q);
+    });
+    if (hit !== undefined) focusItem(hit, true);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -179,6 +210,11 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
       return;
     }
     if (enabled.length === 0) return;
+    if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      typeAhead(e.key);
+      return;
+    }
     const pos = enabled.indexOf(active);
     let next: number | undefined;
     if (e.key === "ArrowDown") next = enabled[(pos + 1) % enabled.length];
@@ -188,7 +224,7 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
     if (next === undefined) return;
     e.preventDefault();
     e.stopPropagation();
-    focusItem(next);
+    focusItem(next, true);
   };
 
   const host = document.querySelector(".t-dark, .t-light") ?? document.body;
@@ -209,14 +245,15 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
       onPointerDown={stop}
       onClick={stop}
       onDoubleClick={stop}
-      style={{ position: "fixed", left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden", zIndex: 120, minWidth: 180, maxWidth: 360, display: "flex", flexDirection: "column", padding: 4, borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" }}
+      style={{ position: "fixed", left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, overflowY: "auto", visibility: pos ? "visible" : "hidden", zIndex: 120, minWidth, maxWidth: Math.max(360, minWidth), display: "flex", flexDirection: "column", padding: 4, borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", color: "var(--text)", fontSize: 13, boxSizing: "border-box", outline: "none" }}
     >
       {list.map((it, i) =>
-        it ? (
+        isItem(it) ? (
           <button
             key={`${it.label}-${i}`}
             type="button"
-            role="menuitem"
+            role={picking ? "menuitemradio" : "menuitem"}
+            aria-checked={picking ? !!it.checked : undefined}
             data-idx={i}
             aria-disabled={it.disabled || undefined}
             title={it.title}
@@ -229,13 +266,18 @@ export function Menu({ anchor, label, items, onClose }: { anchor: MenuAnchor; la
               restore();
               void it.onSelect();
             }}
-            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, height: 28, padding: "0 10px", border: 0, borderRadius: 4, outline: "none", background: active === i && !it.disabled ? "var(--sel)" : "transparent", color: it.disabled ? "var(--text-3)" : it.danger ? "var(--err)" : "var(--text)", fontSize: 13, textAlign: "left", whiteSpace: "nowrap", cursor: it.disabled ? "default" : "pointer" }}
+            style={{ display: "flex", flex: "none", alignItems: "center", gap: 8, height: 28, padding: picking ? "0 10px 0 8px" : "0 10px", border: 0, borderRadius: 4, outline: "none", background: active === i && !it.disabled ? "var(--sel)" : "transparent", color: it.disabled ? "var(--text-3)" : it.danger ? "var(--err)" : "var(--text)", fontSize: 13, textAlign: "left", whiteSpace: "nowrap", cursor: it.disabled ? "default" : "pointer" }}
           >
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.label}</span>
-            {it.hint && <span style={{ flex: "none", fontSize: 12, color: "var(--text-3)" }}>{it.hint}</span>}
+            {picking && <span style={{ display: "flex", flex: "none", width: 12, color: "var(--text-2)" }}>{it.checked && <CheckIcon size={12} />}</span>}
+            <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{it.label}</span>
+            {it.hint && <span style={{ flex: "none", marginLeft: 16, fontSize: 12, color: active === i ? "var(--text-2)" : "var(--text-3)" }}>{it.hint}</span>}
           </button>
+        ) : it ? (
+          <div key={`head-${i}`} role="presentation" style={{ flex: "none", padding: "8px 10px 4px", fontSize: 11, fontWeight: 500, color: "var(--text-3)" }}>
+            {it.heading}
+          </div>
         ) : (
-          <div key={`sep-${i}`} role="separator" style={{ height: 1, margin: "4px 6px", background: "var(--line-soft)" }} />
+          <div key={`sep-${i}`} role="separator" style={{ flex: "none", height: 1, margin: "4px 6px", background: "var(--line-soft)" }} />
         ),
       )}
     </div>,

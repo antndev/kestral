@@ -8,6 +8,7 @@ import { useAlive } from "../kit";
 import { NEW_HOST_EXTRAS, linkProxyJumps } from "../hostImport";
 import { Stable } from "../Stable";
 import { parseTarget, type QuickConnect, type Target } from "../target";
+import { Select } from "../Select";
 
 const SSH_DIR_LABEL = "~/.ssh";
 const SSH_CONFIG_LABEL = "~/.ssh/config";
@@ -697,7 +698,7 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
             style={{ flex: "1 1 260px", minWidth: 0, height: 36, padding: "0 10px", border: `1px solid ${formErr ? "var(--err)" : "var(--line)"}`, borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontFamily: MONO, fontSize: 12, boxSizing: "border-box" }}
           />
           <label htmlFor="wl-auth" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Sign in with</label>
-          <select id="wl-auth" value={identity} onChange={(e) => { setIdentity(e.target.value); setFormErr(""); }} style={{ flex: "none", width: 220, height: 36, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)" }}>
+          <Select id="wl-auth" value={identity} onChange={(e) => { setIdentity(e.target.value); setFormErr(""); }} style={{ flex: "none", width: 220, height: 36, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)" }}>
             <option value="password">Password</option>
             {sshDirKey && <option value={SSH_DIR_KEY}>Key from {SSH_DIR_LABEL} ({sshDirKey.name})</option>}
             <option value="agent">SSH agent</option>
@@ -711,7 +712,7 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
                 {identities.map((i) => <option key={i.id} value={`identity:${i.id}`}>{i.name}</option>)}
               </optgroup>
             )}
-          </select>
+          </Select>
           <button type="submit" disabled={checking} style={{ height: 36, padding: "0 16px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500, cursor: checking ? "default" : "pointer", opacity: checking ? 0.6 : 1 }}>Connect</button>
         </form>
 

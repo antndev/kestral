@@ -3,6 +3,26 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.37 - 2026-12-10
+
+### Added
+- Zoom the whole window with Ctrl plus and minus (Cmd on macOS), Ctrl 0 resets. Kestral remembers the size.
+- On macOS the menu bar has Settings, Lock, New Tab, Close Tab, the sidebar and the command palette.
+
+### Changed
+- Dropdowns open as Kestral's own menu instead of the plain system list, with a check on the current choice.
+- Connecting shows one spinner and a single line with the current step and its seconds.
+- The lock screen is better proportioned: field and buttons share one height, the password dots are larger.
+- A new host without a user name signs in as root.
+- The accent colour is a calm petrol instead of orange.
+- Text that was too faint in the light theme is darker.
+- A failed tab, host or tunnel shows a mark instead of only a red colour, and screen readers hear the state.
+- Spinners keep turning, slower, when the system asks for reduced motion.
+- Export and Import buttons in Keychain and Known hosts drop the trailing dots.
+
+### Fixed
+- A stray dot at the end of every row in Logs.
+
 ## 0.2.36 - 2026-11-10
 
 ### Fixed

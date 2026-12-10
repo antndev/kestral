@@ -5,7 +5,7 @@ import { HostEditor } from "../overlays/HostEditor";
 import { Status, statusColor } from "../mock";
 import { CheckIcon, HostsIcon, PlusIcon, WarningIcon } from "../icons";
 import { ItemMenu, MoreButton, useMenu, type MenuEntry, type MenuState } from "../Menu";
-import type { DragHost } from "../Shell";
+import { STATUS_WORD, type DragHost } from "../Shell";
 import { parseTarget, type QuickConnect, type Target } from "../target";
 import { Block, Blocks, DetailHead, EmptyState, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, chip, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, whenLeft, type Fact } from "../kit";
 
@@ -391,9 +391,14 @@ export function HostsScreen(p: {
                             if (el) itemRefs.current.set(h.id, el);
                             else itemRefs.current.delete(h.id);
                           }}
-                          icon={<HostsIcon />}
+                          icon={status === "err" ? <WarningIcon /> : <HostsIcon />}
                           iconColor={status === "idle" ? undefined : statusColor(status)}
-                          title={h.name}
+                          title={
+                            <>
+                              {h.name}
+                              {STATUS_WORD[status] && <span style={srOnly}>{STATUS_WORD[status]}</span>}
+                            </>
+                          }
                           sub={`${hostAddress({ ...h, username: userOf(h) })}${via ? ` via ${via}` : ""}`}
                           selected={h.id === current?.id}
                           onSelect={() => select(h.id)}

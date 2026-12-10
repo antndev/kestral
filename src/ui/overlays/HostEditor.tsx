@@ -10,6 +10,7 @@ import { Overlay, useModalLayer } from "./Dialogs";
 import { GenerateDialog, ImportDialog, freeName, keyAlgo, nameError } from "../screens/KeychainScreen";
 import { Stable } from "../Stable";
 import { useLeave } from "../kit";
+import { Select } from "../Select";
 
 type AuthKind = AuthMethod["kind"];
 type Errors = Record<string, string>;
@@ -363,6 +364,7 @@ export function HostEditor(p: {
   const [hostname, setHostname] = useState(src.hostname ?? "");
   const [port, setPort] = useState(String(src.port ?? 22));
   const [username, setUsername] = useState(src.username ?? "");
+  const user = username.trim() || "root";
 
   // Authentication
   const initialKind: AuthKind = src.auth?.kind ?? "key";
@@ -558,8 +560,7 @@ export function HostEditor(p: {
     if (!hostname.trim()) e.hostname = "Enter an address";
     else if (/\s/.test(hostname.trim())) e.hostname = "The address cannot contain spaces";
     if (!validPort(port)) e.port = port.trim() ? "1 to 65535" : "Required";
-    if (!username.trim()) e.username = "Enter a user name";
-    else if (/\s/.test(username.trim())) e.username = "The user name cannot contain spaces";
+    if (/\s/.test(username.trim())) e.username = "The user name cannot contain spaces";
     if (authKind === "password" && effPwSel === NEW && !pwValue) e.password = "Enter a password";
     const pwNameErr = authKind === "password" && effPwSel === NEW && pwName.trim() ? nameError(pwName.trim(), allSecretIds) : "";
     if (pwNameErr) e.pwname = pwNameErr;
@@ -646,7 +647,7 @@ export function HostEditor(p: {
           const taken = await takenIds();
           const wanted = pwName.trim();
           if (wanted && taken.includes(wanted.toLowerCase())) throw "A key or password with this name already exists. Pick another name under Save as.";
-          const id = wanted || freeName(`${username.trim()}@${hostname.trim()}`, taken);
+          const id = wanted || freeName(`${user}@${hostname.trim()}`, taken);
           await api.secretPut(id, "password", pwValue);
           createdSecret = id;
           newPassword = id;
@@ -665,7 +666,7 @@ export function HostEditor(p: {
         name: name.trim() || defaultLabel,
         hostname: hostname.trim(),
         port: Number(port),
-        username: username.trim(),
+        username: user,
         auth,
         ai_policy: aiPolicy,
         ai_file_policy: aiFilePolicy,
@@ -777,7 +778,7 @@ export function HostEditor(p: {
       name: name.trim() || defaultLabel,
       hostname: hostname.trim(),
       port: Number(port),
-      username: username.trim(),
+      username: user,
       auth,
       jump_host_id: jumpId || null,
       options: hostOptions(),
@@ -1055,13 +1056,13 @@ export function HostEditor(p: {
                   />
                 </Field>
                 <Field id={fid("jump")} label="Jump host">
-                  <select id={fid("jump")} value={jumpId} title="Connects through this host first, like ssh -J" onChange={(e) => setJumpId(e.target.value)} style={selectStyle()}>
+                  <Select id={fid("jump")} value={jumpId} title="Connects through this host first, like ssh -J" onChange={(e) => setJumpId(e.target.value)} style={selectStyle()}>
                     <option value="">None</option>
                     {jumpId && !jumpChoices.some((h) => h.id === jumpId) && <option value={jumpId}>Missing host</option>}
                     {jumpChoices.map((h) => (
                       <option key={h.id} value={h.id}>{h.name}</option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               </div>
             </section>
@@ -1093,7 +1094,7 @@ export function HostEditor(p: {
                   <div style={{ ...grid2, alignItems: "start" }}>
                     {pwIds.length > 0 && (
                       <Field id={fid("pwsel")} label="Saved password">
-                        <select
+                        <Select
                           id={fid("pwsel")}
                           value={effPwSel}
                           onChange={(e) => {
@@ -1109,7 +1110,7 @@ export function HostEditor(p: {
                           {pwIds.map((id) => (
                             <option key={id} value={id}>{id}</option>
                           ))}
-                        </select>
+                        </Select>
                       </Field>
                     )}
                     {effPwSel === NEW || pwChanging ? (
@@ -1174,7 +1175,7 @@ export function HostEditor(p: {
                           data-field="pwname"
                           type="text"
                           value={pwName}
-                          placeholder={`${username.trim() || "user"}@${hostname.trim() || "host"}`}
+                          placeholder={`${user}@${hostname.trim() || "host"}`}
                           spellCheck={false}
                           autoCapitalize="off"
                           autoCorrect="off"
@@ -1197,7 +1198,7 @@ export function HostEditor(p: {
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   <div style={{ ...grid2, alignItems: "end" }}>
                     <Field id={fid("key")} label="Key" error={fe("key")}>
-                      <select
+                      <Select
                         id={fid("key")}
                         data-field="key"
                         value={keyIds.includes(keySel) ? keySel : ""}
@@ -1224,7 +1225,7 @@ export function HostEditor(p: {
                         {keyIds.map((id) => (
                           <option key={id} value={id}>{id}</option>
                         ))}
-                      </select>
+                      </Select>
                     </Field>
                     <div style={{ display: "flex", gap: 6 }}>
                       <button type="button" aria-haspopup="dialog" onClick={() => setKeyDialog("generate")} style={btn("secondary")}>
@@ -1274,7 +1275,7 @@ export function HostEditor(p: {
               {authKind === "identity" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   <Field id={fid("identity")} label="Identity" error={fe("identity")}>
-                    <select
+                    <Select
                       id={fid("identity")}
                       data-field="identity"
                       value={identities.some((i) => i.id === identitySel) ? identitySel : ""}
@@ -1295,7 +1296,7 @@ export function HostEditor(p: {
                       {identities.map((i) => (
                         <option key={i.id} value={i.id}>{i.name}</option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                   {(() => {
                     const ident = identities.find((i) => i.id === identitySel);
@@ -1563,7 +1564,7 @@ export function HostEditor(p: {
                           {f.kind === "dynamic" && <p style={hint}>Point a browser or app at SOCKS5 {f.local_host.trim() || "127.0.0.1"}:{f.local_port || "port"}. Every connection goes out from {hostname.trim() || "the host"}.</p>}
                           <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                             Start
-                            <select
+                            <Select
                               value={f.autostart && f.start_on_connect ? "both" : f.autostart ? "open" : f.start_on_connect ? "connect" : "manual"}
                               onChange={(e) => {
                                 const v = e.target.value;
@@ -1575,7 +1576,7 @@ export function HostEditor(p: {
                               <option value="open">When Kestral opens</option>
                               <option value="connect">When the host connects</option>
                               {f.autostart && f.start_on_connect && <option value="both">When Kestral opens or the host connects</option>}
-                            </select>
+                            </Select>
                           </label>
                         </div>
                       );
@@ -1650,19 +1651,19 @@ export function HostEditor(p: {
                     <p style={{ ...hint, marginTop: -4 }}>In seconds, 15 when empty. Keepalive 0 turns it off.</p>
                     <div style={grid2}>
                       <Field id={fid("theme")} label="Terminal theme">
-                        <select id={fid("theme")} value={termTheme} onChange={(e) => setTermTheme(e.target.value)} style={selectStyle()}>
+                        <Select id={fid("theme")} value={termTheme} onChange={(e) => setTermTheme(e.target.value)} style={selectStyle()}>
                           <option value="">Follow app</option>
                           {Object.entries(TERMINAL_THEMES).map(([id, t]) => (
                             <option key={id} value={id}>{t.name}</option>
                           ))}
-                        </select>
+                        </Select>
                       </Field>
                       <Field id={fid("enc")} label="Encoding">
-                        <select id={fid("enc")} value={encoding} onChange={(e) => setEncoding(e.target.value)} style={selectStyle()}>
+                        <Select id={fid("enc")} value={encoding} onChange={(e) => setEncoding(e.target.value)} style={selectStyle()}>
                           <option value="utf-8">UTF-8</option>
                           <option value="iso-8859-1">ISO-8859-1</option>
                           <option value="windows-1252">Windows-1252</option>
-                        </select>
+                        </Select>
                       </Field>
                     </div>
                     <Field id={fid("startup")} label="Startup command">

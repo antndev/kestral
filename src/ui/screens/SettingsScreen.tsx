@@ -17,6 +17,7 @@ import { RELEASES_URL, friendlyUpdateError, installUpdate, knownUpdate, remember
 import type { PendingUpdate, UpdatePhase } from "../../lib/updateLock";
 import { SegGroup, segItem } from "../SegGroup";
 import { useAlive, useNotice } from "../kit";
+import { Select } from "../Select";
 
 /* ---------- shared bits (also used by WelcomeScreen) ---------- */
 
@@ -170,7 +171,7 @@ function FontSelect({ value, onChange }: { value: string; onChange(v: string): v
   const missing = custom && !!draft.trim() && !fontInstalled(draft.trim());
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 240 }}>
-      <select
+      <Select
         id="st-font"
         value={custom ? CUSTOM_FONT : value === fonts.system ? "" : value}
         onChange={(e) => {
@@ -191,7 +192,7 @@ function FontSelect({ value, onChange }: { value: string; onChange(v: string): v
           </option>
         ))}
         <option value={CUSTOM_FONT}>Other font…</option>
-      </select>
+      </Select>
       {custom && (
         <input
           aria-label="Font name"
@@ -888,10 +889,10 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       node: (
         <div style={row}>
           {head("rclick", "Right click", undefined, "st-right")}
-          <select id="st-right" value={p.termRightClick} onChange={(e) => p.setTermRightClick(e.target.value as RightClickMode)} style={field}>
+          <Select id="st-right" value={p.termRightClick} onChange={(e) => p.setTermRightClick(e.target.value as RightClickMode)} style={field}>
             <option value="menu">Show context menu</option>
             <option value="paste">Paste</option>
-          </select>
+          </Select>
         </div>
       ),
     },
@@ -900,11 +901,11 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       node: (
         <div style={row}>
           {head("bell", "Bell", undefined, "st-bell")}
-          <select id="st-bell" value={p.termBell} onChange={(e) => p.setTermBell(e.target.value as BellMode)} style={field}>
+          <Select id="st-bell" value={p.termBell} onChange={(e) => p.setTermBell(e.target.value as BellMode)} style={field}>
             <option value="flash">Flash the tab</option>
             <option value="sound">Sound</option>
             <option value="off">Off</option>
-          </select>
+          </Select>
         </div>
       ),
     },

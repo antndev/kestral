@@ -3,6 +3,7 @@ import { IS_MAC, KEYS, SANS, SectionId, Status, statusColor } from "./mock";
 import { Menu, type MenuAnchor, type MenuEntry } from "./Menu";
 import { dnd } from "./panes";
 import { windowAction } from "./win";
+import { srOnly } from "./kit";
 import {
   CpuIcon,
   ForwardIcon,
@@ -17,6 +18,8 @@ import {
   SidebarToggleIcon,
   SnippetIcon,
 } from "./icons";
+
+export const STATUS_WORD: Record<Status, string> = { ok: ", connected", warn: ", connecting", err: ", disconnected", idle: "" };
 
 export type Tab = { id: string; kind?: "terminal" | "sftp"; name: string; status: Status; attention?: boolean; panes?: number; title?: string };
 
@@ -444,13 +447,20 @@ function TitleBar({
                 </>
               )}
               {divider && <span aria-hidden="true" style={{ position: "absolute", right: -1, top: 7, bottom: 8 + TAB_GAP, width: 1, background: "var(--line)", pointerEvents: "none" }} />}
-              <span aria-hidden="true" data-anim={t.status === "warn" ? "pulse" : undefined} style={{ width: 7, height: 7, flex: "none", borderRadius: "50%", background: t.status === "idle" ? "transparent" : statusColor(t.status), border: t.status === "idle" ? "1.5px solid var(--ring-idle)" : "none", boxSizing: "border-box" }} />
+              {t.status === "err" ? (
+                <svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" style={{ flex: "none", color: statusColor("err") }}>
+                  <path d="M1.5 1.5l5 5M6.5 1.5l-5 5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <span aria-hidden="true" data-anim={t.status === "warn" ? "pulse" : undefined} data-keep-motion={t.status === "warn" || undefined} style={{ width: 7, height: 7, flex: "none", borderRadius: "50%", background: t.status === "idle" ? "transparent" : statusColor(t.status), border: t.status === "idle" ? "1.5px solid var(--ring-idle)" : "none", boxSizing: "border-box" }} />
+              )}
               {t.kind === "sftp" && (
                 <span aria-label="SFTP" style={{ display: "flex", flex: "none", color: "var(--text-2)" }}>
                   <SftpIcon size={13} />
                 </span>
               )}
               <TabLabel text={t.name} />
+              {STATUS_WORD[t.status] && <span style={srOnly}>{STATUS_WORD[t.status]}</span>}
               {panes > 1 && (
                 <span aria-label={`${panes} panes`} style={{ flex: "none", minWidth: 16, height: 16, padding: "0 4px", borderRadius: 8, background: "var(--bg-raised)", color: "var(--text-2)", fontSize: 11, fontWeight: 500, lineHeight: "16px", textAlign: "center", boxSizing: "border-box" }}>
                   {panes}

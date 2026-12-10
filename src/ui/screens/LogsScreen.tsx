@@ -9,6 +9,7 @@ import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import { Stable } from "../Stable";
 import { EmptyState, ListFilter, ScreenHeader, oneLine, pageBtn, smallBtn, th as baseTh, td } from "../kit";
 import { VisibleLine, visibleText } from "../overlays/Dialogs";
+import { Select } from "../Select";
 
 type Tone = "ok" | "err" | "warn" | "accent" | "muted";
 
@@ -341,17 +342,17 @@ export function LogsScreen() {
           <div style={{ flex: "0 1 220px", minWidth: 120 }}>
             <ListFilter value={query} onChange={setQuery} placeholder="Filter commands" />
           </div>
-          <select aria-label="Host" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ ...control, flex: "none", width: 120, padding: "0 8px" }}>
+          <Select aria-label="Host" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ ...control, flex: "none", width: 120, padding: "0 8px" }}>
             <option value="">All hosts</option>
             {hostOptions.map(([id, name]) => (
               <option key={id} value={id}>{name}</option>
             ))}
-          </select>
-          <select aria-label="Decision" value={decision} onChange={(e) => setDecision(e.target.value as DecisionFilter)} style={{ ...control, flex: "none", width: 144, padding: "0 8px" }}>
+          </Select>
+          <Select aria-label="Decision" value={decision} onChange={(e) => setDecision(e.target.value as DecisionFilter)} style={{ ...control, flex: "none", width: 144, padding: "0 8px" }}>
             {DECISION_FILTERS.map((d) => (
               <option key={d.value} value={d.value}>{d.label}</option>
             ))}
-          </select>
+          </Select>
         </ScreenHeader>
       </div>
 
@@ -376,7 +377,7 @@ export function LogsScreen() {
               <col />
               <col style={{ width: 108 }} />
               <col style={{ width: 88 }} />
-              <col style={{ width: 34 }} />
+              <col style={{ width: 36 }} />
             </colgroup>
             <thead>
               <tr>

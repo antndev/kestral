@@ -12,6 +12,7 @@ import { ScreenHeader, useAlive, useNotice } from "../kit";
 import type { Notice } from "../kit";
 import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import type { MenuState } from "../Menu";
+import { Select } from "../Select";
 
 /* ---------- styles (from the design) ---------- */
 
@@ -932,7 +933,7 @@ function KeyDetail(p: {
           </button>
           <button type="button" onClick={() => setModal("export")} style={outlineBtn}>
             <DownloadIcon />
-            Export…
+            Export
           </button>
         </div>
       </div>
@@ -1778,11 +1779,11 @@ export function GenerateDialog(p: { taken: string[]; onClose(): void; onDone(id:
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32 }}>
             <Segmented label="Algorithm" value={family} disabled={busy} options={FAMILIES.map((f) => ({ id: f.id, label: f.label }))} onChange={pickFamily} />
             {fam.sizes.length > 1 && (
-              <select aria-label="Key size" value={algo} disabled={busy} onChange={(e) => setAlgo(e.target.value as KeyAlgorithm)} style={{ ...field, width: "auto", height: 32, padding: "0 8px" }}>
+              <Select aria-label="Key size" value={algo} disabled={busy} onChange={(e) => setAlgo(e.target.value as KeyAlgorithm)} style={{ ...field, width: "auto", height: 32, padding: "0 8px" }}>
                 {fam.sizes.map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
           <p style={{ ...oneLine, margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" }}>
@@ -2261,18 +2262,18 @@ function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; 
           ) : (
             <div>
               <label style={fieldLabel} htmlFor="id-key">Key</label>
-              <select id="id-key" value={keyId} disabled={busy} onChange={(e) => setKeyId(e.target.value)} style={{ ...field, padding: "0 8px" }}>
+              <Select id="id-key" value={keyId} disabled={busy} onChange={(e) => setKeyId(e.target.value)} style={{ ...field, padding: "0 8px" }}>
                 {keyOptions.map((id) => (
                   <option key={id} value={id}>{missing(id, p.keys) ? `${id} (missing)` : id}</option>
                 ))}
-              </select>
+              </Select>
             </div>
           ))}
         {kind === "password" && (
           <>
             <div>
               <label style={fieldLabel} htmlFor="id-pw">Password</label>
-              <select
+              <Select
                 id="id-pw"
                 value={pwId}
                 disabled={busy}
@@ -2287,7 +2288,7 @@ function IdentityDialog(p: { identity: Identity | null; identities: Identity[]; 
                   <option key={id} value={id}>{missing(id, p.passwords) ? `${id} (missing)` : id}</option>
                 ))}
                 <option value={NEW_PASSWORD}>{createdPw.current ? createdPw.current : "New password…"}</option>
-              </select>
+              </Select>
             </div>
             {pwId === NEW_PASSWORD && !createdPw.current && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>

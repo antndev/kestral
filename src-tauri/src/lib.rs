@@ -67,6 +67,79 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+    use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem as P, Submenu};
+    let item = |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
+    let kestral = Submenu::with_items(
+        app,
+        "Kestral",
+        true,
+        &[
+            &P::about(app, None, Some(AboutMetadata::default()))?,
+            &P::separator(app)?,
+            &item("menu_settings", "Settings…", Some("CmdOrCtrl+,"))?,
+            &item("menu_lock", "Lock", Some("CmdOrCtrl+L"))?,
+            &P::separator(app)?,
+            &P::services(app, None)?,
+            &P::separator(app)?,
+            &P::hide(app, None)?,
+            &P::hide_others(app, None)?,
+            &P::show_all(app, None)?,
+            &P::separator(app)?,
+            &P::quit(app, None)?,
+        ],
+    )?;
+    let file = Submenu::with_items(
+        app,
+        "File",
+        true,
+        &[
+            &item("menu_new_tab", "New Tab", Some("CmdOrCtrl+T"))?,
+            &item("menu_close_tab", "Close Tab", Some("CmdOrCtrl+W"))?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &P::undo(app, None)?,
+            &P::redo(app, None)?,
+            &P::separator(app)?,
+            &P::cut(app, None)?,
+            &P::copy(app, None)?,
+            &P::paste(app, None)?,
+            &P::select_all(app, None)?,
+        ],
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &item("menu_sidebar", "Toggle Sidebar", None)?,
+            &item("menu_palette", "Command Palette", Some("CmdOrCtrl+K"))?,
+            &P::separator(app)?,
+            &P::fullscreen(app, None)?,
+        ],
+    )?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[&P::minimize(app, None)?, &P::maximize(app, None)?, &P::separator(app)?, &P::close_window(app, None)?],
+    )?;
+    Menu::with_items(app, &[&kestral, &file, &edit, &view, &window])
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn on_app_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>, e: tauri::menu::MenuEvent) {
+    if e.id().as_ref().starts_with("menu_") {
+        let _ = tauri::Emitter::emit(app, "menu", e.id().as_ref());
+    }
+}
+
 fn ai_status_text(policy: &policy::PolicyEngine) -> String {
     if policy.status().active {
         "AI: on".to_string()
@@ -129,7 +202,10 @@ fn kestral_data_dir() -> std::path::PathBuf {
 pub fn run() {
     tracing_subscriber::fmt().try_init().ok();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu).on_menu_event(on_app_menu);
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main(app);
         }))

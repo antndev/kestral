@@ -448,10 +448,10 @@ export function KnownHostsScreen(p: {
           <ListFilter value={filter} onChange={setFilter} placeholder="Filter by host or fingerprint" />
         </div>
         <button type="button" onClick={importFile} disabled={!!transfer} title="Import an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
-          <Stable text={transfer === "import" ? "Importing…" : "Import…"} alts={["Import…", "Importing…"]} />
+          <Stable text={transfer === "import" ? "Importing…" : "Import"} alts={["Import", "Importing…"]} />
         </button>
         <button type="button" onClick={exportFile} disabled={!!transfer} title="Export to an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
-          <Stable text={transfer === "export" ? "Exporting…" : "Export…"} alts={["Export…", "Exporting…"]} />
+          <Stable text={transfer === "export" ? "Exporting…" : "Export"} alts={["Export", "Exporting…"]} />
         </button>
       </ScreenHeader>
 

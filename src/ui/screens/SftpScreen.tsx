@@ -29,6 +29,7 @@ import {
 import { Stable } from "../Stable";
 import { Menu } from "../Menu";
 import type { MenuAnchor, MenuEntry } from "../Menu";
+import { Select } from "../Select";
 
 // ---------------------------------------------------------------- icons
 
@@ -1417,7 +1418,7 @@ function PaneView({
       <label htmlFor={`${uid}-loc`} style={srOnly}>
         Location
       </label>
-      <select
+      <Select
         id={`${uid}-loc`}
         value={locValue}
         onChange={(e) => {
@@ -1439,7 +1440,7 @@ function PaneView({
             {x.name}
           </option>
         ))}
-      </select>
+      </Select>
       <Btn ariaLabel="Parent folder" title={ready && atRoot ? "Already at the top folder" : "Parent folder"} disabled={!ready || atRoot} onClick={() => pane.goUp()} style={iconBtn}>
         <ParentIcon />
       </Btn>

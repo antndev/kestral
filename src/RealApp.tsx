@@ -1125,6 +1125,22 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const off = listen<string>("menu", (e) => {
+      const at = stateRef.current.activeTab;
+      if (e.payload === "menu_settings") goSection("settings");
+      else if (e.payload === "menu_lock") lock();
+      else if (e.payload === "menu_new_tab") openPalette(true);
+      else if (e.payload === "menu_close_tab" && at !== "vault") closeTab(at);
+      else if (e.payload === "menu_palette") {
+        setPaletteHosts(false);
+        setPaletteOpen((o) => !o);
+      } else if (e.payload === "menu_sidebar") setSidebarOpen((o) => !o);
+    });
+    return () => void off.then((f) => f());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---------------------------------------------------------------- derived
   const statuses = useMemo(() => {
     const byHost: Record<string, PaneStage[]> = {};
