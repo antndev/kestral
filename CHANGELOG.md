@@ -3,6 +3,12 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.40 - 2026-12-10
+
+### Fixed
+- The text cursor in the lock screen password field is as tall as the text again; the dots stay large through the font instead of a bigger font size.
+- The plus for a new tab is drawn as heavy as the cross that closes a tab.
+
 ## 0.2.39 - 2026-12-10
 
 ### Changed

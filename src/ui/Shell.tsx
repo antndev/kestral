@@ -188,7 +188,7 @@ export function WindowControls() {
 
 function Cross({ turned }: { turned?: boolean }) {
   return (
-    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinecap="round" aria-hidden="true" style={{ display: "block", transform: turned ? "rotate(45deg)" : undefined }}>
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth={turned ? 1.25 : 1.5} strokeLinecap="round" aria-hidden="true" style={{ display: "block", transform: turned ? "rotate(45deg)" : undefined }}>
       <path d="M6.5 2.5v8M2.5 6.5h8" />
     </svg>
   );

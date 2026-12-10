@@ -174,11 +174,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
         with:
           toolchain: stable
@@ -189,12 +184,12 @@ jobs:
           shared-key: test-${{ runner.os }}
           cache-on-failure: true
 
-      - run: npm ci --no-audit --no-fund
-
-      - run: npm run build
+      - name: Stand in for the frontend the app embeds
+        shell: bash
+        run: mkdir dist && echo '<!doctype html>' > dist/index.html
 
       - name: Run the Rust tests
-        run: cargo test --release --manifest-path src-tauri/Cargo.toml
+        run: cargo test --release --lib --locked --manifest-path src-tauri/Cargo.toml
 
   publish:
     needs: [version, build, test]

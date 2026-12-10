@@ -275,7 +275,7 @@ export function LockScreen({ className, exists, error, autoHello, onUnlocked }: 
           onKeyUp={onKey}
           onFocus={() => setFocus(id)}
           onBlur={() => setFocus(null)}
-          style={{ flex: 1, minWidth: 0, height: "100%", padding: eye ? "0 0 0 13px" : "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: value && !reveal ? 22 : 16, letterSpacing: value && !reveal ? "0.06em" : undefined, outline: "none" }}
+          style={{ flex: 1, minWidth: 0, height: "100%", padding: eye ? "0 0 0 13px" : "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: 16, letterSpacing: value && !reveal ? "0.08em" : undefined, outline: "none" }}
         />
         {caps && focus === id && (
           <span role="img" aria-label="Caps Lock is on" title="Caps Lock is on" style={{ display: "grid", placeItems: "center", width: 28, height: 36, marginRight: eye ? 0 : 8, flex: "none", color: "var(--warn)" }}>
