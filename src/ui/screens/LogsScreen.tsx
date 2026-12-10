@@ -338,8 +338,8 @@ export function LogsScreen() {
   return (
     <main ref={rootRef} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div style={{ flex: "none", overflow: "hidden", scrollbarGutter: "stable", borderBottom: "1px solid var(--line)" }}>
-        <ScreenHeader title="Logs" meta={<span title={status || undefined} style={{ ...oneLine, display: "block", width: 200, color: err ? "var(--err)" : undefined }}>{status}</span>}>
-          <div style={{ flex: "0 1 220px", minWidth: 120 }}>
+        <ScreenHeader title="Logs">
+          <div style={{ flex: "0 1 260px", minWidth: 120 }}>
             <ListFilter value={query} onChange={setQuery} placeholder="Filter commands" />
           </div>
           <Select aria-label="Host" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ ...control, flex: "none", width: 120, padding: "0 8px" }}>
@@ -353,6 +353,7 @@ export function LogsScreen() {
               <option key={d.value} value={d.value}>{d.label}</option>
             ))}
           </Select>
+          <span title={status || undefined} style={{ ...oneLine, flex: 1, textAlign: "right", color: err ? "var(--err)" : "var(--text-2)" }}>{status}</span>
         </ScreenHeader>
       </div>
 

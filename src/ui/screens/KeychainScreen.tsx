@@ -441,10 +441,8 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
 
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader
-        title="Keychain"
-        meta={
-          <SegGroup label="View" value={tab} style={{ marginLeft: 8 }}>
+      <ScreenHeader title="Keychain">
+          <SegGroup label="View" value={tab}>
             {(
               [
                 ["keys", "Keys"],
@@ -467,8 +465,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
               </button>
             ))}
           </SegGroup>
-        }
-      >
         <StatusText notice={notice} style={{ flex: "1 1 0", textAlign: "right" }} />
         {tab === "keys" && hasKeys && (
           <>

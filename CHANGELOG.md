@@ -3,6 +3,14 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.39 - 2026-12-10
+
+### Changed
+- Screens no longer repeat their name in a title bar; the sidebar already shows where you are.
+- Hosts, Snippets and Port forwarding put the add button as a small plus next to the filter.
+- Keychain, Known hosts and Logs keep their tools in one slim row at the top.
+- Masked password dots on the lock screen are a little smaller.
+
 ## 0.2.38 - 2026-12-10
 
 ### Changed

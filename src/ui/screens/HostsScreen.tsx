@@ -7,7 +7,7 @@ import { CheckIcon, HostsIcon, PlusIcon, WarningIcon } from "../icons";
 import { ItemMenu, MoreButton, useMenu, type MenuEntry, type MenuState } from "../Menu";
 import { STATUS_WORD, type DragHost } from "../Shell";
 import { parseTarget, type QuickConnect, type Target } from "../target";
-import { Block, Blocks, DetailHead, EmptyState, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, chip, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, whenLeft, type Fact } from "../kit";
+import { AddButton, Block, Blocks, DetailHead, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, chip, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, whenLeft, type Fact } from "../kit";
 
 export type { QuickConnect } from "../target";
 
@@ -167,10 +167,6 @@ function HostDetail({ host, user, via, identity, identities, status, note, menu,
   );
 }
 
-function plural(n: number, one: string, many: string) {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 const FILTER_LABEL = "Filter hosts, or enter user@host and press Enter to connect";
 
 export function HostsScreen(p: {
@@ -318,12 +314,10 @@ export function HostsScreen(p: {
 
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Hosts" meta={plural(hosts.length, "host", "hosts")}>
-        {hosts.length > 0 && newHostBtn}
-      </ScreenHeader>
+      <ScreenHeader title="Hosts" />
 
       {hosts.length === 0 && !p.editor ? (
-        <div style={{ flex: 1, minHeight: 0, display: "flex", borderTop: "1px solid var(--line)" }}>
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <EmptyState icon={<HostsIcon size={20} />}>
             <span>No hosts yet</span>
             {newHostBtn}
@@ -334,27 +328,32 @@ export function HostsScreen(p: {
           detailLabel="Host details"
           list={
             <>
-              <div title={quickErr || undefined} style={{ flex: "none", borderRadius: 6, outline: quickErr ? "1px solid var(--err)" : "none", outlineOffset: -1 }}>
-                <ListFilter
-                  inputRef={setFilterInput}
-                  value={query}
-                  onChange={(v) => {
-                    setQuery(v);
-                    setQuickErr("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      submitTarget();
-                    } else if (e.key === "ArrowDown" && current) {
-                      e.preventDefault();
-                      setSel(current.id);
-                      focusItem(current.id);
-                    }
-                  }}
-                  placeholder="Filter, or user@host to connect"
-                />
-              </div>
+              <ListHead
+                add={<AddButton label="New host" onClick={() => p.onNew()} />}
+                filter={
+                  <div title={quickErr || undefined} style={{ flex: "none", borderRadius: 6, outline: quickErr ? "1px solid var(--err)" : "none", outlineOffset: -1 }}>
+                    <ListFilter
+                      inputRef={setFilterInput}
+                      value={query}
+                      onChange={(v) => {
+                        setQuery(v);
+                        setQuickErr("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          submitTarget();
+                        } else if (e.key === "ArrowDown" && current) {
+                          e.preventDefault();
+                          setSel(current.id);
+                          focusItem(current.id);
+                        }
+                      }}
+                      placeholder="Filter or user@host"
+                    />
+                  </div>
+                }
+              />
               {hosts.length === 0 ? null : filtered.length === 0 ? (
                 <EmptyState>
                   <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>

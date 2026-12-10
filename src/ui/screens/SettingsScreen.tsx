@@ -16,7 +16,7 @@ import { HELLO_AUTO_KEY, RESET_WORD, dangerBtn, useVaultReset } from "../LockScr
 import { RELEASES_URL, friendlyUpdateError, installUpdate, knownUpdate, rememberUpdate, updateLock } from "../../lib/updateLock";
 import type { PendingUpdate, UpdatePhase } from "../../lib/updateLock";
 import { SegGroup, segItem } from "../SegGroup";
-import { useAlive, useNotice } from "../kit";
+import { ScreenHeader, useAlive, useNotice } from "../kit";
 import { Select } from "../Select";
 
 /* ---------- shared bits (also used by WelcomeScreen) ---------- */
@@ -1144,12 +1144,10 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
 
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 56, padding: "12px 28px", boxSizing: "border-box" }}>
-        <h1 style={{ position: "relative", top: -1, margin: 0, fontSize: 20, fontWeight: 600 }}>Settings</h1>
-      </div>
+      <ScreenHeader title="Settings" />
 
-      <div style={{ display: "flex", flex: 1, minHeight: 0, borderTop: "1px solid var(--line)" }}>
-        <nav aria-label="Settings sections" style={{ flex: "0 0 240px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <nav aria-label="Settings sections" style={{ flex: "0 0 280px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>
           <label style={{ display: "flex", alignItems: "center", gap: 6, height: 32, flex: "none", marginBottom: 6, padding: "0 10px", border: `1px solid ${searchFocus ? "var(--focus)" : "var(--line)"}`, borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text-2)", boxSizing: "border-box" }}>
             <SearchIcon size={14} />
             <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Search settings</span>

@@ -26,6 +26,7 @@ import { CommandPreview, ConfirmDialog, Overlay, VisibleLine, useModalLayer } fr
 import { Stable } from "../Stable";
 import { Select } from "../Select";
 import {
+  AddButton,
   Block,
   Blocks,
   DetailHead,
@@ -34,6 +35,7 @@ import {
   Facts,
   List,
   ListFilter,
+  ListHead,
   ListItem,
   ScreenHeader,
   SplitView,
@@ -994,15 +996,10 @@ export function SnippetsScreen({
 
   return (
     <main ref={rootRef} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Snippets" meta={!loaded ? (loadErr ? "" : "Loading…") : plural(snippets.length, "snippet")}>
-        <span role="alert" title={actionErr || undefined} style={{ ...oneLine, flex: "0 1 auto", maxWidth: 360, fontSize: 12, color: "var(--err)" }}>
-          {actionErr}
-        </span>
-        {loaded && !fullState && newButton(primaryBtn)}
-      </ScreenHeader>
+      <ScreenHeader title="Snippets" />
 
       {fullState ? (
-        <div style={{ flex: 1, minHeight: 0, display: "flex", borderTop: "1px solid var(--line)" }}>
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           {failed ? (
             <EmptyState>
               <p role="alert" style={errLine}>Could not load snippets: {loadErr}</p>
@@ -1025,7 +1022,10 @@ export function SnippetsScreen({
           detailLabel="Snippet details"
           list={
             <>
-              <ListFilter value={filter} onChange={setFilter} placeholder="Filter snippets" />
+              <ListHead
+                filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter snippets" />}
+                add={loaded && <AddButton label="New snippet" disabled={creating} onClick={() => whenLeft(() => void newSnippet())} />}
+              />
               {loaded && snippets.length > 0 && filter.trim() !== "" && visibleOrder.length === 0 && (
                 <p style={{ margin: 8, ...muted }}>No snippets match “{filter.trim()}”.</p>
               )}
@@ -1079,6 +1079,7 @@ export function SnippetsScreen({
                   )}
                 </div>
               ))}
+              {actionErr && <p role="alert" style={{ ...errLine, margin: 8 }}>{actionErr}</p>}
             </>
           }
         >

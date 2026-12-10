@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
-import { SearchIcon } from "./icons";
+import { PlusIcon, SearchIcon } from "./icons";
 
 export const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 export const oneLine: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
@@ -70,14 +70,33 @@ export function whenLeft(then: () => void, always = false) {
   void leave().then((ok) => (ok || always) && then());
 }
 
-export function ScreenHeader({ title, meta, children }: { title: string; meta?: ReactNode; children?: ReactNode }) {
+export function ScreenHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div data-screen-head style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, minHeight: 56, flex: "none", padding: "12px 18px 12px 28px", boxSizing: "border-box" }}>
-      <h1 style={{ position: "relative", top: -1, flex: "none", margin: 0, fontSize: 20, fontWeight: 600 }}>{title}</h1>
-      {meta !== undefined && <span style={{ flex: "none", color: "var(--text-2)" }}>{meta}</span>}
-      <div style={{ flex: 1 }} />
-      {children}
+    <>
+      <h1 style={srOnly}>{title}</h1>
+      {children && (
+        <div data-screen-head style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, minHeight: 56, flex: "none", padding: "12px 18px 12px 28px", boxSizing: "border-box" }}>
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ListHead({ filter, add }: { filter: ReactNode; add?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", gap: 8, flex: "none" }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>{filter}</div>
+      {add}
     </div>
+  );
+}
+
+export function AddButton({ label, onClick, disabled }: { label: string; onClick(): void; disabled?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} style={{ ...primaryBtn, flex: "none", width: 32, height: 32, padding: 0, justifyContent: "center", opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" }}>
+      <PlusIcon size={14} sw={1.75} />
+    </button>
   );
 }
 
@@ -101,7 +120,7 @@ export function SplitView({ list, children, detailLabel }: { list: ReactNode; ch
     };
   }, []);
   return (
-    <div style={{ display: "flex", flex: 1, minHeight: 0, borderTop: "1px solid var(--line)" }}>
+    <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
       <div style={{ flex: "0 0 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>{list}</div>
       <section ref={detail} aria-label={detailLabel} style={{ flex: 1, minWidth: 0, padding: "24px 28px", overflow: "auto", boxSizing: "border-box" }}>
         <div style={{ width: "100%", maxWidth: 760, display: "flex", flexDirection: "column", gap: 22 }}>{children}</div>

@@ -844,7 +844,7 @@ export function AiScreen({ hosts, onHostsChanged, onAiChanged }: { hosts: Host[]
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <ScreenHeader title="AI access" />
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 28px 28px" }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "24px 28px 28px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 920 }}>
           <MasterCard onAiChanged={onAiChanged} />
           <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} />

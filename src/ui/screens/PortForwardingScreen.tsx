@@ -8,7 +8,7 @@ import { ConfirmDialog as SharedConfirm } from "../overlays/Dialogs";
 import { ItemMenu, MoreButton, useMenu, type MenuState } from "../Menu";
 import { Stable } from "../Stable";
 import { SegGroup, segItem } from "../SegGroup";
-import { Block, Blocks, DetailHead, EditFooter, EmptyState, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, tabular, useLeave, whenLeft, type Fact } from "../kit";
+import { AddButton, Block, Blocks, DetailHead, EditFooter, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, tabular, useLeave, whenLeft, type Fact } from "../kit";
 import { Select } from "../Select";
 
 const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -245,7 +245,6 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
   }, [refreshActive]);
 
   const rows: Row[] = useMemo(() => hosts.flatMap((h) => h.forwards.map((f) => ({ host: h, f }))), [hosts]);
-  const activeCount = rows.filter((r) => active.has(r.f.id)).length;
   const newRow = newDraft && !rows.some((r) => r.f.id === newDraft.id) ? newDraft : null;
   const known = selId !== null && (rows.some((r) => r.f.id === selId) || newRow?.id === selId);
   const selectedId = known ? selId : rows[0]?.f.id ?? newRow?.id ?? null;
@@ -376,17 +375,10 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
 
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Port forwarding" meta={rows.length > 0 ? <span style={{ fontVariantNumeric: "tabular-nums" }}>{activeCount} of {rows.length} active</span> : undefined}>
-        {!empty && (
-          <button type="button" onClick={() => whenLeft(startNewRule)} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New rule
-          </button>
-        )}
-      </ScreenHeader>
+      <ScreenHeader title="Port forwarding" />
 
       {empty ? (
-        <div style={{ flex: 1, minHeight: 0, display: "flex", borderTop: "1px solid var(--line)" }}>
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <EmptyState icon={<ForwardIcon size={20} />}>
             <span>{hosts.length === 0 ? "Add a host first to forward ports" : "No port forwarding rules yet"}</span>
             {hosts.length > 0 && (
@@ -402,7 +394,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
           detailLabel="Rule details"
           list={
             <>
-              <ListFilter value={filter} onChange={setFilter} placeholder="Filter rules" />
+              <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter rules" />} add={<AddButton label="New rule" onClick={() => whenLeft(startNewRule)} />} />
               {shown.length === 0 ? (
                 <p style={{ margin: 8, fontSize: 12, color: "var(--text-2)" }}>No rules match “{filter.trim()}”.</p>
               ) : (

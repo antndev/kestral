@@ -435,7 +435,6 @@ export function KnownHostsScreen(p: {
     }
   }
 
-  const count = entries?.length ?? 0;
   const bar: Bar | null = selectedRows.length > 0 ? { kind: "selection", count: selectedRows.length } : notice ? { kind: "notice", notice } : null;
   const lastBar = useRef<Bar | null>(null);
   if (bar) lastBar.current = bar;
@@ -443,10 +442,11 @@ export function KnownHostsScreen(p: {
 
   return (
     <main style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Known hosts" meta={entries === null ? (loadErr ? "" : "Loading…") : `${count} ${count === 1 ? "entry" : "entries"}`}>
-        <div style={{ flex: "0 1 220px", minWidth: 120 }}>
+      <ScreenHeader title="Known hosts">
+        <div style={{ flex: "0 1 260px", minWidth: 120 }}>
           <ListFilter value={filter} onChange={setFilter} placeholder="Filter by host or fingerprint" />
         </div>
+        <div style={{ flex: 1 }} />
         <button type="button" onClick={importFile} disabled={!!transfer} title="Import an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
           <Stable text={transfer === "import" ? "Importing…" : "Import"} alts={["Import", "Importing…"]} />
         </button>
