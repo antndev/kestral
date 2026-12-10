@@ -3,6 +3,14 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.43 - 2026-12-10
+
+### Changed
+- New items work the same everywhere: the plus next to the filter opens an empty form on the right, and the item only shows up in the list once you save it.
+- A new snippet is no longer saved as "New snippet" right away; Cancel, or leaving the empty form, simply closes it.
+- Keychain keys get the same plus next to the filter, with Generate key and Import key in its menu.
+- Cancel and Save sit in the platform order in every form: Cancel first on macOS, Save first on Windows.
+
 ## 0.2.42 - 2026-12-10
 
 ### Removed

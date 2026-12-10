@@ -4,13 +4,13 @@ import { readText as clipRead, writeText as clipWrite } from "@tauri-apps/plugin
 import * as api from "../../api";
 import type { AuthMethod, Host, Identity, KeyAlgorithm, SecretKind, SecretMeta } from "../../api";
 import { IS_MAC, MONO, cleanText, errText } from "../mock";
-import { CheckIcon, CopyIcon, DownloadIcon, KeyIcon, LockIcon, PlusIcon, RefreshIcon, SearchIcon, ShieldIcon, WarningIcon } from "../icons";
+import { CheckIcon, CopyIcon, DownloadIcon, KeyIcon, LockIcon, PlusIcon, RefreshIcon, ShieldIcon, WarningIcon } from "../icons";
 import { Overlay, useModalLayer } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
 import { SegGroup, segItem } from "../SegGroup";
-import { ScreenHeader, useAlive, useNotice } from "../kit";
+import { AddButton, ListFilter, ListHead, ScreenHeader, useAlive, useNotice } from "../kit";
 import type { Notice } from "../kit";
-import { ItemMenu, MoreButton, useMenu } from "../Menu";
+import { ItemMenu, Menu, MoreButton, useMenu } from "../Menu";
 import type { MenuState } from "../Menu";
 import { Select } from "../Select";
 
@@ -265,6 +265,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [dialog, setDialog] = useState<"generate" | "import" | null>(null);
+  const [addAt, setAddAt] = useState<HTMLElement | null>(null);
   const [adding, setAdding] = useState<"password" | "identity" | null>(null);
   const [notice, setNotice] = useNotice();
   const keyMenu = useMenu();
@@ -466,15 +467,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             ))}
           </SegGroup>
         <StatusText notice={notice} style={{ flex: "1 1 0", textAlign: "right" }} />
-        {tab === "keys" && hasKeys && (
-          <>
-            <button type="button" onClick={() => setDialog("import")} style={pageBtn}>Import</button>
-            <button type="button" onClick={() => setDialog("generate")} style={primaryBtn}>
-              <PlusIcon size={14} sw={1.75} />
-              Generate key
-            </button>
-          </>
-        )}
         {tab === "passwords" && passwords.length > 0 && (
           <button type="button" onClick={() => setAdding("password")} style={primaryBtn}>
             <PlusIcon size={14} sw={1.75} />
@@ -514,23 +506,19 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
       ) : tab === "keys" ? (
         <div style={{ display: "flex", flexWrap: "wrap", flex: 1, minHeight: 0, borderTop: "1px solid var(--line)", overflow: "auto" }}>
           <div style={{ flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, height: 32, flex: "none", padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text-2)", boxSizing: "border-box" }}>
-              <SearchIcon size={14} />
-              <span style={srOnly}>Filter keys</span>
-              <input
-                type="search"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && filter) {
-                    e.stopPropagation();
-                    setFilter("");
-                  }
-                }}
-                placeholder="Filter keys"
-                style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", color: "var(--text)" }}
+            <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter keys" />} add={<AddButton label="New key" onClick={(e) => setAddAt(e.currentTarget)} />} />
+            {addAt && (
+              <Menu
+                anchor={{ el: addAt }}
+                label="New key"
+                align="start"
+                items={[
+                  { label: "Generate key…", onSelect: () => setDialog("generate") },
+                  { label: "Import key…", onSelect: () => setDialog("import") },
+                ]}
+                onClose={() => setAddAt(null)}
               />
-            </label>
+            )}
             {loadErr && <p style={{ ...errLine, margin: "0 8px" }}>Could not refresh: {loadErr}</p>}
             {filtered.length === 0 ? (
               <p style={{ margin: "8px", fontSize: 12, color: "var(--text-2)" }}>No keys match “{filter.trim()}”.</p>

@@ -254,7 +254,6 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
   const empty = rows.length === 0 && !newRow;
 
   const items: Item[] = rows.map((r) => ({ id: r.f.id, row: r, name: ruleName(r.f), d: draftOf(r), hostName: r.host.name }));
-  if (newRow) items.push({ id: newRow.id, row: null, name: newRow.draft.name.trim() || "New rule", d: newRow.draft, hostName: hosts.find((h) => h.id === newRow.draft.hostId)?.name ?? "" });
 
   const q = filter.trim().toLowerCase();
   const shown = q ? items.filter((it) => [it.name, routeOf(it)].some((s) => s.toLowerCase().includes(q))) : items;
@@ -396,7 +395,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
             <>
               <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter rules" />} add={<AddButton label="New rule" onClick={() => whenLeft(startNewRule)} />} />
               {shown.length === 0 ? (
-                <p style={{ margin: 8, fontSize: 12, color: "var(--text-2)" }}>No rules match “{filter.trim()}”.</p>
+                q && <p style={{ margin: 8, fontSize: 12, color: "var(--text-2)" }}>No rules match “{filter.trim()}”.</p>
               ) : (
                 <List label="Rules">
                   {shown.map((it, i) => {
@@ -759,9 +758,7 @@ function RuleDetail({
   };
   useLeave(editMode && leave);
 
-  const status: { dot: string; text: string } = !row
-    ? { dot: "var(--ring-idle)", text: "Not saved yet" }
-    : pending === "start"
+  const status: { dot: string; text: string } = pending === "start"
       ? { dot: "var(--warn)", text: "Starting…" }
       : pending === "stop"
         ? { dot: "var(--warn)", text: "Stopping…" }
@@ -814,7 +811,7 @@ function RuleDetail({
   const title = row ? ruleName(row.f) : "New rule";
   const locked = saving || (!!row && !!pending);
 
-  const sub = (
+  const sub = row && (
     <>
       <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
         <span aria-hidden="true" style={{ width: 8, height: 8, flex: "none", borderRadius: "50%", background: status.dot }} />

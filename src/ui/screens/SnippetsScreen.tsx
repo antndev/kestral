@@ -412,6 +412,8 @@ const sameFolder = (a: string, b: string) => a.trim().toLowerCase() === b.trim()
 const RUN_DEBOUNCE_MS = 600;
 
 const normalize = (s: Snippet): Snippet => ({ ...s, folder: s.folder ?? "" });
+const DRAFT = "draft:";
+const isDraft = (id: string) => id.startsWith(DRAFT);
 
 type RunPlan = { targets: Host[]; tabs: boolean; parallel: boolean };
 type Review = { mode: "run" | "paste"; s: Snippet; script: string; values: Record<string, string>; plan: RunPlan; changed: boolean; seq: number };
@@ -463,7 +465,6 @@ export function SnippetsScreen({
   const [confirmDelete, setConfirmDelete] = useState<Snippet | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
-  const [discarding, setDiscarding] = useState(false);
   const runs = useSyncExternalStore(subscribeRuns, getRuns);
   const snippetMenu = useMenu<string>();
   const folderMenu = useMenu<string>();
@@ -474,6 +475,7 @@ export function SnippetsScreen({
   const editBtnRef = useRef<HTMLButtonElement | null>(null);
   const focusName = useRef<"select" | "focus" | null>(null);
   const focusEditBtn = useRef(false);
+  const prevSel = useRef<string | null>(null);
   const alive = useRef(true);
   const snippetsRef = useRef<Snippet[]>([]);
   const dirty = useRef<Set<string>>(new Set());
@@ -538,7 +540,7 @@ export function SnippetsScreen({
         const local = new Map(snippetsRef.current.map((s) => [s.id, s]));
         const stored = new Set(list.map((s) => s.id));
         for (const id of [...dirty.current]) if (!stored.has(id)) dirty.current.delete(id);
-        const merged = list.map((s) => (dirty.current.has(s.id) ? local.get(s.id) ?? s : s));
+        const merged = [...list.map((s) => (dirty.current.has(s.id) ? local.get(s.id) ?? s : s)), ...snippetsRef.current.filter((s) => isDraft(s.id))];
         if (JSON.stringify(merged) !== JSON.stringify(snippetsRef.current)) commitSnippets(merged);
         setLoadErr("");
       } catch (e) {
@@ -599,8 +601,9 @@ export function SnippetsScreen({
     const q = filter.trim().toLowerCase();
     const match = (s: Snippet) =>
       !q || s.label.toLowerCase().includes(q) || s.script.toLowerCase().includes(q) || s.folder.toLowerCase().includes(q);
-    const list: { name: string; items: Snippet[] }[] = [{ name: "", items: snippets.filter((s) => !s.folder && match(s)) }];
-    for (const f of allFolders) list.push({ name: f, items: snippets.filter((s) => !!s.folder && sameFolder(s.folder, f) && match(s)) });
+    const saved = snippets.filter((s) => !isDraft(s.id));
+    const list: { name: string; items: Snippet[] }[] = [{ name: "", items: saved.filter((s) => !s.folder && match(s)) }];
+    for (const f of allFolders) list.push({ name: f, items: saved.filter((s) => !!s.folder && sameFolder(s.folder, f) && match(s)) });
     return list.filter((g) => g.items.length > 0 || (g.name !== "" && !q));
   }, [snippets, allFolders, filter]);
 
@@ -638,6 +641,8 @@ export function SnippetsScreen({
     if (ids.length === 0) return;
     const set = new Set(ids);
     commitSnippets(snippetsRef.current.map((s) => (set.has(s.id) ? fn(s) : s)));
+    ids = ids.filter((id) => !isDraft(id));
+    if (ids.length === 0) return;
     ids.forEach((id) => dirty.current.add(id));
     setSaveStatus({ state: "pending", id: selId && set.has(selId) ? selId : ids[ids.length - 1], error: "" });
     if (saveTimer.current !== null) clearTimeout(saveTimer.current);
@@ -695,6 +700,10 @@ export function SnippetsScreen({
   }
 
   function finishEdit() {
+    if (selected && isDraft(selected.id)) {
+      void leaveEdit();
+      return;
+    }
     void flush();
     focusEditBtn.current = true;
     setEditId(null);
@@ -704,9 +713,10 @@ export function SnippetsScreen({
   async function leaveEdit(): Promise<boolean> {
     if (!selected) return true;
     const id = selected.id;
-    if (fresh && selected.label === "New snippet" && !selected.script && !selected.folder && selected.target_host_ids.length === 0) {
-      await discardNew(selected);
-      return !snippetsRef.current.some((s) => s.id === id);
+    if (isDraft(id)) {
+      if (selected.label.trim() || selected.script.trim() || selected.folder || selected.target_host_ids.length > 0) return saveDraft(selected);
+      discardDraft(selected);
+      return true;
     }
     await flush();
     if (dirty.current.has(id)) return false;
@@ -728,27 +738,46 @@ export function SnippetsScreen({
     }
   }, [focusRequest, loaded]);
 
-  async function newSnippet() {
+  function newSnippet() {
+    setActionErr("");
+    setFilter("");
+    prevSel.current = selId && !isDraft(selId) ? selId : prevSel.current;
+    const draft = { id: `${DRAFT}${crypto.randomUUID()}`, label: "", script: "", target_host_ids: [], folder: "", vars: {}, parallel: true, open_tabs: false } as unknown as Snippet;
+    commitSnippets([...snippetsRef.current.filter((s) => !isDraft(s.id)), draft]);
+    focusName.current = "focus";
+    setSelId(draft.id);
+    setEditId(draft.id);
+    setFreshId(draft.id);
+  }
+
+  async function saveDraft(d: Snippet): Promise<boolean> {
     setCreating(true);
     setActionErr("");
     try {
-      await flush();
-      const created = await api.snippetAdd({ label: "New snippet", script: "", target_host_ids: [], folder: "", vars: {}, parallel: true, open_tabs: false });
+      const known = new Set(hostsRef.current.map((h) => h.id));
+      const created = normalize(await api.snippetAdd({ label: d.label.trim(), script: d.script, target_host_ids: d.target_host_ids.filter((t) => known.has(t)), folder: d.folder, vars: d.vars, parallel: d.parallel, open_tabs: d.open_tabs }));
       changedRef.current?.();
-      if (!alive.current) return;
-      commitSnippets([...snippetsRef.current, normalize(created)]);
-      setLoadErr("");
-      setFilter("");
-      focusName.current = "select";
-      setSelId(created.id);
-      setEditId(created.id);
-      setFreshId(created.id);
-      setSaveStatus((s) => (s.state === "saved" ? NO_SAVE : s));
+      if (!alive.current) return true;
+      commitSnippets(snippetsRef.current.map((s) => (s.id === d.id ? created : s)));
+      setSelId((cur) => (cur === d.id ? created.id : cur));
+      setEditId(null);
+      setFreshId(null);
+      focusEditBtn.current = true;
+      return true;
     } catch (e) {
       if (alive.current) setActionErr(errText(e));
+      return false;
     } finally {
       if (alive.current) setCreating(false);
     }
+  }
+
+  function discardDraft(d: Snippet) {
+    commitSnippets(snippetsRef.current.filter((s) => s.id !== d.id));
+    const back = prevSel.current && snippetsRef.current.some((s) => s.id === prevSel.current) ? prevSel.current : null;
+    setSelId((cur) => (cur === d.id ? back : cur));
+    setEditId(null);
+    setFreshId(null);
   }
 
   async function duplicateSnippet(src: Snippet) {
@@ -781,21 +810,6 @@ export function SnippetsScreen({
     setEditId((cur) => (cur === id ? null : cur));
     setFreshId((cur) => (cur === id ? null : cur));
     setSaveStatus((s) => (s.id === id ? NO_SAVE : s));
-  }
-
-  async function discardNew(target: Snippet) {
-    if (discarding) return;
-    setDiscarding(true);
-    setActionErr("");
-    dirty.current.delete(target.id);
-    try {
-      await saveChain.current;
-      await deleteSnippet(target);
-    } catch (e) {
-      if (alive.current) setActionErr(errText(e));
-    } finally {
-      if (alive.current) setDiscarding(false);
-    }
   }
 
   async function refreshFolders() {
@@ -988,9 +1002,9 @@ export function SnippetsScreen({
   const fullState = failed || emptyVault;
   const focusRow = (id: string) => rowRefs.current.get(id)?.focus();
   const newButton = (style: CSSProperties) => (
-    <button type="button" onClick={() => whenLeft(() => void newSnippet())} disabled={creating} style={off(style, creating)}>
+    <button type="button" onClick={() => whenLeft(newSnippet)} style={style}>
       <PlusIcon size={14} sw={1.75} />
-      <Stable text={creating ? "Creating…" : "New snippet"} alts={["New snippet", "Creating…"]} />
+      New snippet
     </button>
   );
 
@@ -1024,7 +1038,7 @@ export function SnippetsScreen({
             <>
               <ListHead
                 filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter snippets" />}
-                add={loaded && <AddButton label="New snippet" disabled={creating} onClick={() => whenLeft(() => void newSnippet())} />}
+                add={loaded && <AddButton label="New snippet" onClick={() => whenLeft(newSnippet)} />}
               />
               {loaded && snippets.length > 0 && filter.trim() !== "" && visibleOrder.length === 0 && (
                 <p style={{ margin: 8, ...muted }}>No snippets match “{filter.trim()}”.</p>
@@ -1088,8 +1102,8 @@ export function SnippetsScreen({
           ) : (
             <div key={editing ? "edit" : "view"} data-anim="tab" style={{ display: "flex", flexDirection: "column", gap: 22, minWidth: 0 }}>
               <DetailHead
-                title={<span style={{ color: selected.label.trim() ? undefined : "var(--text-3)" }}>{selected.label.trim() || "Untitled"}</span>}
-                sub={<span title={subLine} style={oneLine}>{subLine}</span>}
+                title={fresh ? "New snippet" : <span style={{ color: selected.label.trim() ? undefined : "var(--text-3)" }}>{selected.label.trim() || "Untitled"}</span>}
+                sub={!fresh && <span title={subLine} style={oneLine}>{subLine}</span>}
                 actions={
                   editing ? undefined : (
                     <>
@@ -1212,15 +1226,15 @@ export function SnippetsScreen({
                         </button>
                       )
                     }
+                    status={!fresh && <SaveIndicator status={saveStatus} selId={selId} otherLabel={labelOf(saveStatus.id)} onRetry={() => void flush()} />}
                   >
-                    <SaveIndicator status={saveStatus} selId={selId} otherLabel={labelOf(saveStatus.id)} onRetry={() => void flush()} />
                     {fresh && (
-                      <button type="button" onClick={() => void discardNew(selected)} disabled={discarding} style={{ ...off(pageBtn, discarding), flex: "none" }}>
+                      <button type="button" onClick={() => discardDraft(selected)} disabled={creating} style={{ ...off(pageBtn, creating), flex: "none" }}>
                         Cancel
                       </button>
                     )}
-                    <button type="button" onClick={finishEdit} disabled={discarding} style={{ ...off(primaryBtn, discarding), flex: "none" }}>
-                      Done
+                    <button type="button" onClick={finishEdit} disabled={creating} style={{ ...off(primaryBtn, creating), flex: "none" }}>
+                      {fresh ? "Save" : "Done"}
                     </button>
                   </EditFooter>
                 </>

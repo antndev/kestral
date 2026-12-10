@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Children, Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
 import { PlusIcon, SearchIcon } from "./icons";
+import { IS_MAC } from "./mock";
 
 export const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 export const oneLine: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
@@ -92,7 +93,7 @@ export function ListHead({ filter, add }: { filter: ReactNode; add?: ReactNode }
   );
 }
 
-export function AddButton({ label, onClick, disabled }: { label: string; onClick(): void; disabled?: boolean }) {
+export function AddButton({ label, onClick, disabled }: { label: string; onClick(e: ReactMouseEvent<HTMLButtonElement>): void; disabled?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} style={{ ...primaryBtn, flex: "none", width: 32, height: 32, padding: 0, justifyContent: "center", opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" }}>
       <PlusIcon size={14} sw={1.75} />
@@ -257,12 +258,14 @@ export function DetailHead({ title, sub, actions }: { title: ReactNode; sub?: Re
   );
 }
 
-export function EditFooter({ left, children }: { left?: ReactNode; children: ReactNode }) {
+export function EditFooter({ left, status, children }: { left?: ReactNode; status?: ReactNode; children: ReactNode }) {
+  const buttons = Children.toArray(children);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
       {left}
       <div style={{ flex: 1 }} />
-      {children}
+      {status}
+      {IS_MAC ? buttons : buttons.reverse()}
     </div>
   );
 }
