@@ -6,19 +6,26 @@ name: Release
 # and no separate cache warming is needed. A push that only touches this file
 # builds the current version again when its tag does not exist yet, which
 # retries a release whose macOS job found no runner (GitHub cancels such a
-# job after 15 minutes in the queue).
+# job after 15 minutes in the queue). The retry job does that by itself: when
+# a build was cancelled and none failed, it starts this workflow again, at most
+# 12 times.
 
 on:
   push:
     branches: [main]
     paths: [package.json, .github/workflows/release.yml]
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: Retry count, set by the retry job
+        type: string
+        default: "0"
 
 permissions: {}
 
 concurrency:
   group: release
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   version:
@@ -380,3 +387,24 @@ jobs:
           retry /dev/null gh api -X PATCH "repos/$GH_REPO/releases/$ID" -F draft=false -f make_latest="$latest" --silent \
             || fail "publishing $TAG failed"
           echo "published $TAG (latest: $latest)"
+
+  retry:
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.version.outputs.build == 'true' && needs.build.result != 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ATTEMPT: ${{ inputs.attempt || '0' }}
+    steps:
+      - name: Start the workflow again when a build found no runner
+        run: |
+          states=" $(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '[.jobs[] | select(.name | startswith("build")) | .conclusion // "none"] | join(" ")') "
+          echo "build jobs:$states"
+          case "$states" in *" failure "*) echo "a build failed, not retrying"; exit 0 ;; esac
+          case "$states" in *" cancelled "*) ;; *) echo "nothing to retry"; exit 0 ;; esac
+          if [ "$ATTEMPT" -ge 12 ]; then echo "::error::no runner after 12 retries, run this workflow again later"; exit 1; fi
+          gh workflow run release.yml --ref main -f attempt=$((ATTEMPT + 1))
+          echo "started retry $((ATTEMPT + 1))"
