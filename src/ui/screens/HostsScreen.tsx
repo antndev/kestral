@@ -349,7 +349,7 @@ export function HostsScreen(p: {
                           focusItem(current.id);
                         }
                       }}
-                      placeholder="Filter or user@host"
+                      placeholder="Search hosts"
                     />
                   </div>
                 }

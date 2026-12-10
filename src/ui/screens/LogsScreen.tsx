@@ -72,7 +72,7 @@ const COLS = 7;
 // The header line is an inset shadow so it stays attached to the sticky header while scrolling.
 const th: CSSProperties = { ...baseTh, position: "sticky", top: 0, zIndex: 1, background: "var(--bg)", borderBottom: 0, boxShadow: "inset 0 -1px 0 var(--line)" };
 const cell: CSSProperties = { ...td, padding: "10px 12px 9px", lineHeight: "20px", verticalAlign: "top", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-const dayCell: CSSProperties = { padding: "14px 12px 6px 40px", fontSize: 12, fontWeight: 500, color: "var(--text-2)", borderBottom: "1px solid var(--line-soft)" };
+const dayCell: CSSProperties = { padding: "14px 12px 6px 56px", fontSize: 12, fontWeight: 500, color: "var(--text-2)", borderBottom: "1px solid var(--line-soft)" };
 const control: CSSProperties = { height: 32, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
 const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer" };
 const inline: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, height: 20, verticalAlign: "top" };
@@ -340,7 +340,7 @@ export function LogsScreen() {
       <div style={{ flex: "none", overflow: "hidden", scrollbarGutter: "stable", borderBottom: "1px solid var(--line)" }}>
         <ScreenHeader title="Logs">
           <div style={{ flex: "0 1 260px", minWidth: 120 }}>
-            <ListFilter value={query} onChange={setQuery} placeholder="Filter commands" />
+            <ListFilter value={query} onChange={setQuery} placeholder="Search logs" />
           </div>
           <Select aria-label="Host" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ ...control, flex: "none", width: 120, padding: "0 8px" }}>
             <option value="">All hosts</option>
@@ -369,16 +369,16 @@ export function LogsScreen() {
           </p>
         </EmptyState>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", padding: "0 28px 24px" }}>
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", scrollbarGutter: "stable", padding: "0 0 24px" }}>
           <table style={{ width: "100%", tableLayout: "fixed", borderCollapse: "separate", borderSpacing: 0, fontSize: 12 }}>
             <colgroup>
-              <col style={{ width: 28 }} />
+              <col style={{ width: 44 }} />
               <col style={{ width: 72 }} />
               <col style={{ width: 110 }} />
               <col />
               <col style={{ width: 108 }} />
               <col style={{ width: 88 }} />
-              <col style={{ width: 36 }} />
+              <col style={{ width: 42 }} />
             </colgroup>
             <thead>
               <tr>
@@ -394,7 +394,7 @@ export function LogsScreen() {
             <tbody>
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={COLS} style={{ ...cell, paddingLeft: 40, borderBottom: 0, color: "var(--text-2)" }}>
+                  <td colSpan={COLS} style={{ ...cell, paddingLeft: 56, borderBottom: 0, color: "var(--text-2)" }}>
                     No entries match.{" "}
                     <button type="button" onClick={clearFilters} style={linkBtn}>Clear filters</button>
                   </td>
@@ -426,7 +426,7 @@ export function LogsScreen() {
                       }}
                       style={{ cursor: "pointer", background: expanded ? "var(--sel)" : undefined }}
                     >
-                      <td style={{ ...cell, ...joined, padding: "9px 0 0 4px" }}>
+                      <td style={{ ...cell, ...joined, padding: "9px 0 0 20px" }}>
                         <button
                           type="button"
                           aria-expanded={expanded}
@@ -457,7 +457,7 @@ export function LogsScreen() {
                       </td>
                       <td style={{ ...cell, ...joined }}><Decision decision={e.decision} sel={expanded} /></td>
                       <td style={{ ...cell, ...joined }}><Result e={e} /></td>
-                      <td onClick={(ev) => ev.stopPropagation()} style={{ ...cell, ...joined, padding: "7px 4px 0" }}>
+                      <td onClick={(ev) => ev.stopPropagation()} style={{ ...cell, ...joined, padding: "7px 10px 0 4px" }}>
                         <MoreButton menu={menu} itemKey={e.id} small hidden={!expanded} label="More actions" />
                       </td>
                     </tr>

@@ -72,9 +72,8 @@ function AiLive({ until }: { until: number | null }) {
   const mins = until === null ? null : Math.max(1, Math.ceil((until - now) / 60000));
   const left = mins === null ? "" : mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
   return (
-    <span title={mins === null ? "AI access is on" : `AI access is on, turns off in ${left}`} style={{ display: "flex", alignItems: "center", gap: 7, flex: "none", color: "var(--ok)", fontSize: 11, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
-      {left}
-      <span aria-hidden="true" data-anim="ping" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--ok)" }} />
+    <span title={mins === null ? "AI access is on" : `AI access is on, turns off in ${left}`} style={{ flex: "none", color: "var(--ok)", fontSize: 11, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+      {left || "On"}
     </span>
   );
 }
@@ -541,8 +540,8 @@ function Sidebar({
   }, [pill, ready]);
   return (
     <aside aria-label="Sidebar" style={{ width: SIDEBAR_W, flex: `0 0 ${SIDEBAR_W}px`, display: "flex", flexDirection: "column", gap: 12, minWidth: 0, minHeight: 0, padding: "12px 10px", background: "var(--bg-side)", borderRight: "1px solid var(--line)", boxSizing: "border-box" }}>
-      <button type="button" onClick={onOpenPalette} title={`Search or connect (${KEYS.palette})`} style={{ display: "flex", alignItems: "center", gap: 8, height: 32, flex: "none", padding: "0 8px 0 10px", background: "var(--bg)", border: "1px solid var(--line)", borderRadius: 6, color: "var(--text-2)", boxSizing: "border-box", cursor: "pointer", textAlign: "left" }}>
-        <SearchIcon />
+      <button type="button" onClick={onOpenPalette} title={`Search or connect (${KEYS.palette})`} style={{ display: "flex", alignItems: "center", gap: 6, height: 32, flex: "none", padding: "0 10px", background: "var(--bg-sunken)", border: "1px solid var(--line)", borderRadius: 6, color: "var(--text-2)", boxSizing: "border-box", cursor: "pointer", textAlign: "left" }}>
+        <SearchIcon size={14} />
         <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Search or connect</span>
       </button>
 

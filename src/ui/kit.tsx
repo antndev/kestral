@@ -76,7 +76,7 @@ export function ScreenHeader({ title, children }: { title: string; children?: Re
     <>
       <h1 style={srOnly}>{title}</h1>
       {children && (
-        <div data-screen-head style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, minHeight: 56, flex: "none", padding: "12px 18px 12px 28px", boxSizing: "border-box" }}>
+        <div data-screen-head style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, minHeight: 56, flex: "none", padding: "12px 10px", boxSizing: "border-box" }}>
           {children}
         </div>
       )}
@@ -197,9 +197,9 @@ export function ListItem({
           }
           onKeyDown?.(e);
         }}
-        style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: 8, paddingRight: trailing ? 52 : 8, border: 0, borderRadius: 6, background: selected ? "var(--sel)" : "transparent", color: "var(--text)", textAlign: "left", cursor: "pointer", transition: "background 120ms" }}
+        style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: 8, paddingRight: trailing ? 52 : 8, border: 0, borderRadius: 6, background: selected ? "var(--sel)" : "transparent", color: "var(--text)", textAlign: "left", cursor: "pointer", transition: "background 120ms" }}
       >
-        <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: "none", width: 32, height: 32, borderRadius: 6, background: "var(--bg-raised)", color: iconColor ?? "var(--text-2)" }}>{icon}</span>
+        <span aria-hidden="true" data-list-icon style={{ display: "flex", flex: "none", color: iconColor ?? "var(--text-2)" }}>{icon}</span>
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
           <span style={{ ...oneLine, fontWeight: 500 }}>{title}</span>
           {sub !== undefined && <span style={{ ...oneLine, fontSize: 12, color: "var(--text-2)" }}>{sub}</span>}
@@ -273,7 +273,7 @@ export function EditFooter({ left, status, children }: { left?: ReactNode; statu
 export function EmptyState({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, textAlign: "center", color: "var(--text-2)" }}>
-      {icon && <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "var(--bg-raised)", color: "var(--text-2)" }}>{icon}</span>}
+      {icon && <span aria-hidden="true" data-empty-icon style={{ display: "flex", color: "var(--text-2)" }}>{icon}</span>}
       {children}
     </div>
   );

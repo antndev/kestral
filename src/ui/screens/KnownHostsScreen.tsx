@@ -444,7 +444,7 @@ export function KnownHostsScreen(p: {
     <main style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <ScreenHeader title="Known hosts">
         <div style={{ flex: "0 1 260px", minWidth: 120 }}>
-          <ListFilter value={filter} onChange={setFilter} placeholder="Filter by host or fingerprint" />
+          <ListFilter value={filter} onChange={setFilter} placeholder="Search known hosts" />
         </div>
         <div style={{ flex: 1 }} />
         <button type="button" onClick={importFile} disabled={!!transfer} title="Import an OpenSSH known_hosts file" style={{ ...pageBtn, flex: "none", ...disabledLook(!!transfer) }}>
@@ -459,7 +459,7 @@ export function KnownHostsScreen(p: {
         const first = group[0];
         const name = nameFor(first.host, first.port) ?? hostLabel(first.host, first.port);
         return (
-          <div key={key} role="alert" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, margin: "0 28px 16px", padding: "12px 14px", border: "1px solid var(--warn)", borderRadius: 8, background: "var(--warn-tint)" }}>
+          <div key={key} role="alert" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12, margin: "0 10px 12px", padding: "12px 14px", border: "1px solid var(--warn)", borderRadius: 8, background: "var(--warn-tint)" }}>
             <span style={{ color: "var(--warn)", display: "flex" }}><WarningIcon size={18} /></span>
             <p style={{ flex: "1 1 320px", margin: 0, overflowWrap: "anywhere" }}>
               The host key of <strong>{name}</strong> {changedWhen(Math.max(...group.map((c) => c.at ?? 0)) || undefined)}. Check it before you connect again.
@@ -483,19 +483,19 @@ export function KnownHostsScreen(p: {
           <span style={{ fontSize: 12, color: "var(--text-3)" }}>Hosts you trust when you connect are saved here, encrypted in your vault. You can also import an existing known_hosts file.</span>
         </EmptyState>
       ) : (
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 28px 80px", borderTop: "1px solid var(--line)" }}>
-          {loadErr && <p style={{ ...errLine, margin: "0 0 10px" }}>Could not refresh: {loadErr}</p>}
+        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 0 80px", borderTop: "1px solid var(--line)" }}>
+          {loadErr && <p style={{ ...errLine, margin: "10px 20px" }}>Could not refresh: {loadErr}</p>}
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
               <tr>
-                <th scope="col" style={{ ...th, width: 36, padding: "0 0 0 12px" }}>
+                <th scope="col" style={{ ...th, width: 44, padding: "0 0 0 20px" }}>
                   <input ref={selectAllRef} type="checkbox" aria-label="Select all shown entries" checked={allSelected} disabled={visible.length === 0} onChange={toggleAllVisible} style={{ ...checkbox, ...disabledLook(visible.length === 0) }} />
                 </th>
                 <th scope="col" style={th}>Host</th>
                 <th scope="col" style={th}>Port</th>
                 <th scope="col" style={th}>Key type</th>
                 <th scope="col" style={th}>Fingerprint</th>
-                <th scope="col" style={{ ...th, width: 40, padding: 0 }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ ...th, width: 42, padding: 0 }}><span style={srOnly}>Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -511,7 +511,7 @@ export function KnownHostsScreen(p: {
                 const secondary = [...new Set(secondaryParts)].filter((a) => a !== primary).join(" · ");
                 return (
                   <tr key={rk} data-reveal="" onContextMenu={(ev) => menu.openAt(ev, rk)} style={{ background: checked ? "var(--sel)" : "transparent" }}>
-                    <td style={{ ...td, padding: "0 0 0 12px" }}>
+                    <td style={{ ...td, padding: "0 0 0 20px" }}>
                       <input type="checkbox" aria-label={`Select ${shownName(e)}`} checked={checked} onChange={() => toggle(e)} style={checkbox} />
                     </td>
                     <td style={{ ...td, height: 48 }}>
@@ -539,7 +539,7 @@ export function KnownHostsScreen(p: {
                         <span aria-hidden="true" style={{ display: "flex", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
                       </button>
                     </td>
-                    <td style={{ ...td, padding: "0 8px" }}>
+                    <td style={{ ...td, padding: "0 10px 0 8px" }}>
                       <MoreButton menu={menu} itemKey={rk} small hidden={!checked} label={`More actions for ${shownName(e)}`} />
                     </td>
                   </tr>
@@ -547,7 +547,7 @@ export function KnownHostsScreen(p: {
               })}
             </tbody>
           </table>
-          {visible.length === 0 && <p style={{ margin: "16px 12px", color: "var(--text-2)" }}>No entries match “{filter.trim()}”.</p>}
+          {visible.length === 0 && <p style={{ margin: "16px 20px", color: "var(--text-2)" }}>No entries match “{filter.trim()}”.</p>}
           <ItemMenu
             menu={menu}
             label="Known host actions"

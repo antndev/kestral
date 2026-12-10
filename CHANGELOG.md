@@ -3,6 +3,18 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.45 - 2026-12-10
+
+### Changed
+- AI access is laid out like Settings, as plain rows without boxes, and stays centred when the sidebar is hidden.
+- The sidebar shows AI access as on with its remaining time only, without the blinking dot.
+- List icons stand on their own, a little larger, without the grey tile behind them.
+- Search fields say what they search, like "Search hosts", and look the same everywhere.
+
+### Fixed
+- Tables in Known hosts, Logs and the Keychain agent tab run their lines from edge to edge.
+- The Keychain tabs and the Known hosts and Logs toolbars line up with the lists below them.
+
 ## 0.2.44 - 2026-12-10
 
 ### Changed

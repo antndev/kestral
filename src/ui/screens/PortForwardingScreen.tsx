@@ -393,7 +393,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
           detailLabel="Rule details"
           list={
             <>
-              <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter rules" />} add={<AddButton label="New rule" onClick={() => whenLeft(startNewRule)} />} />
+              <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search port forwards" />} add={<AddButton label="New rule" onClick={() => whenLeft(startNewRule)} />} />
               {shown.length === 0 ? (
                 q && <p style={{ margin: 8, fontSize: 12, color: "var(--text-2)" }}>No rules match “{filter.trim()}”.</p>
               ) : (

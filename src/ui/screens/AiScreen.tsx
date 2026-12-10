@@ -5,10 +5,10 @@ import * as api from "../../api";
 import type { AiCaps, AiPolicy, AiStatus, Host, McpInfo } from "../../api";
 import { usePrefs } from "../../lib/prefs";
 import { MONO, errText } from "../mock";
-import { PlusIcon, TrashIcon } from "../icons";
+import { PlusIcon, TrashIcon, WarningIcon } from "../icons";
 import { ConfirmDialog } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { ListFilter, ScreenHeader, oneLine, pageBtn, sectionLabel, smallBtn, td, th, useAlive } from "../kit";
+import { ListFilter, ScreenHeader, oneLine, pageBtn, smallBtn, td, th, useAlive } from "../kit";
 
 const DURATIONS = [
   { minutes: 15, label: "15m" },
@@ -36,14 +36,11 @@ const CAPS: { key: keyof AiCaps; label: string; hint?: string; group: "read" | "
 
 const SKILL_LABELS = ["Install", "Installing…", "Remove", "Removing…", "Retry", "Checking…"];
 
-const card: CSSProperties = { padding: 14, border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)" };
-const cardTitle: CSSProperties = { margin: 0, fontSize: 14, fontWeight: 500 };
-const cardDesc: CSSProperties = { margin: "4px 0 0", fontSize: 12, color: "var(--text-2)", lineHeight: 1.5 };
 const row: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
-const rowLast: CSSProperties = { ...row, borderBottom: 0, paddingBottom: 0 };
-const rowHead: CSSProperties = { flex: "1 1 240px", minWidth: 0 };
+const blockRow: CSSProperties = { display: "grid", gap: 10, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
+const rowHead: CSSProperties = { flex: "1 1 220px", minWidth: 0 };
+const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", gap: 6 };
 const sub: CSSProperties = { margin: "2px 0 0", fontSize: 12, color: "var(--text-2)" };
-const groupLabel: CSSProperties = { ...sectionLabel, margin: "14px 0 0" };
 const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
 const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
 
@@ -150,28 +147,18 @@ function Segmented<T extends string | number>({
   );
 }
 
-function Card({ title, desc, note, right, children }: { title: string; desc?: ReactNode; note?: string | null; right?: ReactNode; children?: ReactNode }) {
+function Group({ title, note, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
-    <section style={card}>
-      <div style={{ display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
-        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <h2 style={{ ...cardTitle, flex: "none" }}>{title}</h2>
-            <span data-selectable aria-live="polite" title={note ?? undefined} style={{ ...oneLine, flex: 1, textAlign: "right", fontSize: 12, color: "var(--err)" }}>
-              {note}
-            </span>
-          </div>
-          {desc && <p style={cardDesc}>{desc}</p>}
-        </div>
-        {right}
+    <section>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, margin: "18px 0 8px" }}>
+        <h2 style={{ margin: 0, flex: "none", fontSize: 12, fontWeight: 500, color: "var(--text-2)" }}>{title}</h2>
+        <span data-selectable aria-live="polite" title={note ?? undefined} style={{ ...oneLine, flex: 1, textAlign: "right", fontSize: 12, color: "var(--err)" }}>
+          {note}
+        </span>
       </div>
       {children}
     </section>
   );
-}
-
-function Dot({ color }: { color: string }) {
-  return <span aria-hidden="true" style={{ display: "inline-block", flex: "none", width: 8, height: 8, borderRadius: "50%", background: color }} />;
 }
 
 function fmtRemaining(ms: number): string {
@@ -345,37 +332,41 @@ function MasterCard({ onAiChanged }: { onAiChanged?(active: boolean): void }) {
   const toggleTitle = !status ? (loadErr ? "AI status unavailable" : "Checking AI status") : busy ? "Saving…" : undefined;
 
   return (
-    <section style={card}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Toggle on={active} label="AI access" disabled={!status} title={toggleTitle} onChange={(v) => apply(v)} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ ...cardTitle, ...oneLine }}>{head}</p>
+    <div>
+      <div style={row}>
+        <div style={rowHead}>
+          <span style={{ fontWeight: 500 }}>AI access</span>
           <p style={{ ...sub, display: "flex", alignItems: "center", gap: 6, minHeight: 18 }} aria-live="polite" title={err ?? (tripped ? `${tripped.path} on ${tripped.host_name}` : undefined)}>
             {err ? (
               <span data-selectable style={{ ...oneLine, color: "var(--err)" }}>{err}</span>
             ) : tripped ? (
               <>
-                <Dot color="var(--warn)" />
+                <span style={{ display: "flex", flex: "none", color: "var(--warn)" }}><WarningIcon size={12} /></span>
                 <span style={oneLine}>Stopped because a protected path was touched.</span>
               </>
             ) : (
-              <span style={{ ...oneLine, fontVariantNumeric: "tabular-nums" }}>{detail}</span>
+              <span style={{ ...oneLine, fontVariantNumeric: "tabular-nums" }}>{status ? detail : head}</span>
             )}
           </p>
         </div>
-        {loadErr && (
-          <button type="button" onClick={load} style={{ ...smallBtn, flex: "none" }}>
-            Retry
-          </button>
-        )}
+        <div style={ctlBox}>
+          <Toggle on={active} label="AI access" disabled={!status} title={toggleTitle} onChange={(v) => apply(v)} />
+          {loadErr && (
+            <button type="button" onClick={load} style={{ ...smallBtn, flex: "none" }}>
+              Retry
+            </button>
+          )}
+        </div>
       </div>
-      <div style={{ ...rowLast, marginTop: 12, borderTop: "1px solid var(--line-soft)", paddingTop: 12 }}>
+      <div style={row}>
         <div style={rowHead}>
           <span style={{ fontWeight: 500 }}>{active ? "Time limit" : "Turn on for"}</span>
         </div>
-        <Segmented label="Duration" value={selected} options={options} onChange={pickDuration} reselect={active} title={busy ? "Saving…" : active ? "Picking a limit restarts the timer" : undefined} />
+        <div style={ctlBox}>
+          <Segmented label="Duration" value={selected} options={options} onChange={pickDuration} reselect={active} title={busy ? "Saving…" : active ? "Picking a limit restarts the timer" : undefined} />
+        </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -449,22 +440,19 @@ function SkillCard() {
   const off = !onClick || busy;
 
   return (
-    <Card
-      title="Claude Code skill"
-      note={err}
-      desc={
-        <span title={state} style={{ ...oneLine, display: "block" }}>
-          {state}
-        </span>
-      }
-      right={
-        <div ref={actionRef} tabIndex={-1} style={{ outline: "none" }}>
-          <button type="button" onClick={onClick} disabled={off} title={installed === null ? "Checking whether the skill is installed" : undefined} style={{ ...pageBtn, flex: "none", ...dim(off) }}>
+    <Group title="Claude Code" note={err}>
+      <div style={row}>
+        <div style={rowHead}>
+          <span style={{ fontWeight: 500 }}>Kestral skill</span>
+          <p title={state} style={{ ...sub, ...oneLine }}>{state}</p>
+        </div>
+        <div ref={actionRef} tabIndex={-1} style={{ ...ctlBox, outline: "none" }}>
+          <button type="button" onClick={onClick} disabled={off} title={installed === null ? "Checking whether the skill is installed" : undefined} style={{ ...pageBtn, width: 144, justifyContent: "center", ...dim(off) }}>
             <Stable text={label} alts={SKILL_LABELS} />
           </button>
         </div>
-      }
-    />
+      </div>
+    </Group>
   );
 }
 
@@ -519,26 +507,20 @@ function CapsCard() {
     });
   }
 
-  const renderRows = (group: "read" | "manage") => {
-    const items = CAPS.filter((c) => c.group === group);
-    return items.map((c, i) => (
-      <div key={c.key} style={group === "manage" && i === items.length - 1 ? rowLast : row}>
-        <div style={rowHead}>
-          <span style={{ fontWeight: 500 }}>{c.label}</span>
-          {c.hint && <p style={sub}>{c.hint}</p>}
-        </div>
-        <Toggle on={caps ? caps[c.key] : false} label={c.label} disabled={!caps} onChange={(v) => setCap(c.key, v)} />
-      </div>
-    ));
-  };
-
   return (
-    <Card title="What the AI may do" note={err}>
-      <h3 style={groupLabel}>Read</h3>
-      {renderRows("read")}
-      <h3 style={groupLabel}>Manage</h3>
-      {renderRows("manage")}
-    </Card>
+    <Group title="What the AI may do" note={err}>
+      {CAPS.map((c) => (
+        <div key={c.key} style={row}>
+          <div style={rowHead}>
+            <span style={{ fontWeight: 500 }}>{c.label}</span>
+            {c.hint && <p style={sub}>{c.hint}</p>}
+          </div>
+          <div style={ctlBox}>
+            <Toggle on={caps ? caps[c.key] : false} label={c.label} disabled={!caps} onChange={(v) => setCap(c.key, v)} />
+          </div>
+        </div>
+      ))}
+    </Group>
   );
 }
 
@@ -641,11 +623,13 @@ function ProtectedCard() {
   }
 
   return (
-    <Card title="Protected paths" desc="If the AI touches or names one, AI access turns off." note={err}>
+    <Group title="Protected paths" note={err}>
+      <div style={blockRow}>
+      <p style={{ ...sub, margin: 0 }}>If the AI touches or names one, AI access turns off.</p>
       {rows === null ? (
-        !err && <p style={{ ...sub, marginTop: 12 }}>Loading…</p>
+        !err && <p style={{ ...sub, margin: 0 }}>Loading…</p>
       ) : (
-        <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 12 }}>
+        <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {rows.length === 0 && <p style={{ ...sub, margin: 0 }}>No protected paths.</p>}
           {rows.map((r, i) => (
             <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -674,7 +658,8 @@ function ProtectedCard() {
           </div>
         </div>
       )}
-    </Card>
+      </div>
+    </Group>
   );
 }
 
@@ -751,32 +736,34 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
   };
 
   return (
-    <Card title="Per-host permission" desc="Ask needs your approval each time, Free never asks." note={err}>
+    <Group title="Per-host permission" note={err}>
       {hosts.length === 0 ? (
-        <p style={{ ...sub, marginTop: 12 }}>No hosts yet.</p>
+        <p style={{ ...sub, margin: 0, padding: "12px 0" }}>No hosts yet.</p>
       ) : (
         <>
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            {hosts.length > 6 && (
-              <div style={{ width: 220 }}>
-                <ListFilter value={filter} onChange={setFilter} placeholder="Filter hosts" />
-              </div>
-            )}
-            <div style={{ flex: 1 }} />
+          <div style={row}>
+            <div style={rowHead}>
+              <span style={{ fontWeight: 500 }}>
+                {hosts.length < 2 ? "Each host" : hidden > 0 ? `Set all ${hosts.length} hosts` : "Set all hosts"}
+              </span>
+              <p style={sub}>Ask needs your approval each time, Free never asks.</p>
+            </div>
             {hosts.length > 1 && (
-              <>
-                <span style={{ fontSize: 12, color: "var(--text-2)" }}>
-                  <Stable text={hidden > 0 ? `Set all ${hosts.length} hosts` : "Set all hosts"} alts={["Set all hosts", `Set all ${hosts.length} hosts`]} align="end" />
-                </span>
+              <div style={ctlBox}>
                 {POLICIES.map((p) => (
-                  <button key={p.value} type="button" onClick={() => setConfirmBulk(p.value)} disabled={bulk !== null} title={bulk !== null ? "Saving…" : `Set commands and files to ${p.label} on every host`} style={{ ...smallBtn, flex: "none", ...dim(bulk !== null) }}>
+                  <button key={p.value} type="button" onClick={() => setConfirmBulk(p.value)} disabled={bulk !== null} title={bulk !== null ? "Saving…" : `Set commands and files to ${p.label} on every host`} style={{ ...smallBtn, flex: 1, justifyContent: "center", ...dim(bulk !== null) }}>
                     <Stable text={bulk === p.value ? "Saving…" : p.label} alts={[p.label, "Saving…"]} />
                   </button>
                 ))}
-              </>
+              </div>
             )}
           </div>
-          <div style={{ overflowX: "auto", marginTop: 8 }}>
+          {hosts.length > 6 && (
+            <div style={{ width: 240, padding: "12px 0 4px" }}>
+              <ListFilter value={filter} onChange={setFilter} placeholder="Search hosts" />
+            </div>
+          )}
+          <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
                 <tr>
@@ -786,23 +773,21 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
                 </tr>
               </thead>
               <tbody>
-                {shown.map((h, i) => {
-                  const last = i === shown.length - 1;
-                  const c: CSSProperties = last ? { ...td, borderBottom: 0 } : td;
+                {shown.map((h) => {
                   const busyTitle = bulk !== null ? "Saving…" : undefined;
                   return (
                     <tr key={h.id}>
-                      <td style={{ ...c, height: 48, paddingLeft: 0, maxWidth: 0, width: "100%" }}>
+                      <td style={{ ...td, height: 48, paddingLeft: 0, maxWidth: 0, width: "100%" }}>
                         <div style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.name}</div>
                         <div style={{ fontSize: 12, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {h.username}@{h.hostname}
                           {h.port !== 22 ? `:${h.port}` : ""}
                         </div>
                       </td>
-                      <td style={c}>
+                      <td style={td}>
                         <Segmented small label={`${h.name} command policy`} value={value(h, "cmd")} options={POLICIES} onChange={(p) => set(h, "cmd", p)} disabled={bulk !== null} title={busyTitle} />
                       </td>
-                      <td style={{ ...c, paddingRight: 0 }}>
+                      <td style={{ ...td, paddingRight: 0 }}>
                         <Segmented small label={`${h.name} file policy`} value={value(h, "file")} options={POLICIES} onChange={(p) => set(h, "file", p)} disabled={bulk !== null} title={busyTitle} />
                       </td>
                     </tr>
@@ -810,7 +795,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
                 })}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={3} style={{ ...td, borderBottom: 0, paddingLeft: 0, color: "var(--text-2)" }}>No hosts match the filter.</td>
+                    <td colSpan={3} style={{ ...td, paddingLeft: 0, color: "var(--text-2)" }}>No hosts match the filter.</td>
                   </tr>
                 )}
               </tbody>
@@ -828,7 +813,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
           onClose={() => setConfirmBulk(null)}
         />
       )}
-    </Card>
+    </Group>
   );
 }
 
@@ -844,8 +829,8 @@ export function AiScreen({ hosts, onHostsChanged, onAiChanged }: { hosts: Host[]
   return (
     <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <ScreenHeader title="AI access" />
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "24px 28px 28px" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 920 }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "12px 28px 28px" }}>
+        <div style={{ maxWidth: 760, margin: "0 auto" }}>
           <MasterCard onAiChanged={onAiChanged} />
           <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} />
           <CapsCard />

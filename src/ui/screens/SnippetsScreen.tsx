@@ -1037,7 +1037,7 @@ export function SnippetsScreen({
           list={
             <>
               <ListHead
-                filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter snippets" />}
+                filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search snippets" />}
                 add={loaded && <AddButton label="New snippet" onClick={() => whenLeft(newSnippet)} />}
               />
               {loaded && snippets.length > 0 && filter.trim() !== "" && visibleOrder.length === 0 && (

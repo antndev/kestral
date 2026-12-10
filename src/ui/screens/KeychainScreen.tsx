@@ -495,7 +495,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             detailLabel="Key details"
             list={
               <>
-                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter keys" />} add={<AddButton label="New key" onClick={startNewKey} />} />
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search keys" />} add={<AddButton label="New key" onClick={startNewKey} />} />
                 {loadErr && <p style={{ ...errLine, margin: "0 8px" }}>Could not refresh: {loadErr}</p>}
                 {filter.trim() && filtered.length === 0 && <p style={noMatch}>No keys match “{filter.trim()}”.</p>}
                 <KeyList
@@ -644,9 +644,9 @@ function KeyList(p: { keys: SecretMeta[]; info: Record<string, KeyInfo>; sel: st
                   move(i, e.key === "ArrowDown" ? 1 : -1);
                 }
               }}
-              style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: 8, border: 0, borderRadius: 6, background: active ? "var(--sel)" : "transparent", color: "var(--text)", textAlign: "left", cursor: "pointer" }}
+              style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: 8, border: 0, borderRadius: 6, background: active ? "var(--sel)" : "transparent", color: "var(--text)", textAlign: "left", cursor: "pointer" }}
             >
-              <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: "none", width: 32, height: 32, borderRadius: 6, background: "var(--bg-raised)", color: inf && (!inf.ok || inf.encrypted) ? "var(--warn)" : "var(--text-2)" }}><KeyIcon /></span>
+              <span aria-hidden="true" data-list-icon style={{ display: "flex", flex: "none", color: inf && (!inf.ok || inf.encrypted) ? "var(--warn)" : "var(--text-2)" }}><KeyIcon /></span>
               <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                 <span style={{ fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k.id}</span>
                 <span title={sub} style={{ ...oneLine, fontSize: 12, color: "var(--text-2)" }}>{sub}</span>
@@ -1004,7 +1004,7 @@ function kindMismatch(auth: AuthMethod, kind: SecretKind): string {
 function Empty(p: { icon: ReactNode; text: string; children?: ReactNode }) {
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, borderTop: "1px solid var(--line)", padding: 24, textAlign: "center", color: "var(--text-2)" }}>
-      <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, borderRadius: 10, background: "var(--bg-raised)", color: "var(--text-2)" }}>{p.icon}</span>
+      <span aria-hidden="true" data-empty-icon style={{ display: "flex", color: "var(--text-2)" }}>{p.icon}</span>
       <span>{p.text}</span>
       {p.children}
     </div>
@@ -1120,7 +1120,7 @@ function PasswordsTab(p: {
             detailLabel="Password details"
             list={
               <>
-                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter passwords" />} add={<AddButton label="New password" onClick={startNew} />} />
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search passwords" />} add={<AddButton label="New password" onClick={startNew} />} />
                 {q && shown.length === 0 && <p style={noMatch}>No passwords match “{filter.trim()}”.</p>}
                 <List label="Passwords">
                   {shown.map((s, i) => (
@@ -1323,7 +1323,7 @@ function IdentitiesTab(p: {
             detailLabel="Identity details"
             list={
               <>
-                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Filter identities" />} add={<AddButton label="New identity" onClick={startNew} />} />
+                <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search identities" />} add={<AddButton label="New identity" onClick={startNew} />} />
                 {q && shown.length === 0 && <p style={noMatch}>No identities match “{filter.trim()}”.</p>}
                 <List label="Identities">
                   {shown.map((i, n) => (
@@ -1485,7 +1485,7 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
   const code: CSSProperties = { fontFamily: MONO, fontSize: 12 };
 
   return (
-    <div style={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: "1px solid var(--line)", padding: "20px 28px 24px", display: "flex", flexDirection: "column", gap: 28 }}>
+    <div style={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: "1px solid var(--line)", padding: "20px 20px 24px", display: "flex", flexDirection: "column", gap: 28 }}>
       <section aria-label="SSH agent on this computer" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <h2 style={sectionTitle}>SSH agent on this computer</h2>
@@ -1515,13 +1515,13 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
         ) : local.keys.length === 0 ? (
           <p style={{ margin: 0, color: "var(--text-2)", lineHeight: 1.5 }}>The agent is running but holds no keys. Add one with <code style={code}>ssh-add</code>, then refresh.</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table style={{ width: "calc(100% + 40px)", margin: "0 -20px", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
               <tr>
-                <th scope="col" style={th}>Key</th>
+                <th scope="col" style={{ ...th, paddingLeft: 20 }}>Key</th>
                 <th scope="col" style={th}>Type</th>
                 <th scope="col" style={th}>Fingerprint</th>
-                <th scope="col" style={{ width: 70, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ width: 90, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -1529,7 +1529,7 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                 const inVault = vaultByFp.get(k.fingerprint);
                 return (
                   <tr key={k.fingerprint} data-reveal onContextMenu={(e) => keyMenu.openAt(e, k.fingerprint)}>
-                    <td style={{ ...cell, height: 40 }}>
+                    <td style={{ ...cell, height: 40, paddingLeft: 20 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{k.comment || <span style={{ fontWeight: 400, color: "var(--text-3)" }}>No comment</span>}</span>
                         {inVault && (
@@ -1544,7 +1544,7 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                     <td style={{ ...cell, maxWidth: 0, width: "45%" }}>
                       <code title={k.fingerprint} style={{ display: "block", ...code, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }}>{k.fingerprint}</code>
                     </td>
-                    <td style={{ ...cell, padding: "0 8px" }}>
+                    <td style={{ ...cell, padding: "0 20px 0 8px" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
                         <button type="button" aria-label="Copy public key" title={copied === k.fingerprint ? "Copied" : "Copy public key"} onClick={() => void copyPub(k)} style={{ ...iconBtn, color: copied === k.fingerprint ? "var(--ok)" : "var(--text-2)" }}>
                           {copied === k.fingerprint ? <CheckIcon size={14} /> : <CopyIcon />}
@@ -1573,18 +1573,18 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
         {forwarding.length === 0 ? (
           <p style={{ margin: 0, color: "var(--text-2)" }}>No host forwards vault keys. Turn it on per host in the host editor.</p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table style={{ width: "calc(100% + 40px)", margin: "0 -20px", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
               <tr>
-                <th scope="col" style={th}>Host</th>
+                <th scope="col" style={{ ...th, paddingLeft: 20 }}>Host</th>
                 <th scope="col" style={th}>Forwarded keys</th>
-                <th scope="col" style={{ width: 42, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ width: 62, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {forwarding.map((h) => (
                 <tr key={h.id} data-reveal onContextMenu={(e) => hostMenu.openAt(e, h.id)}>
-                  <td style={{ ...cell, height: 48, width: "35%" }}>
+                  <td style={{ ...cell, height: 48, width: "35%", paddingLeft: 20 }}>
                     <HostName host={h} onEditHost={p.onEditHost} />
                     <div style={{ fontSize: 12, color: "var(--text-2)", overflowWrap: "anywhere" }}>{h.username ? `${h.username}@` : ""}{h.hostname}</div>
                   </td>
@@ -1626,7 +1626,7 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                       </div>
                     )}
                   </td>
-                  <td style={{ ...cell, padding: "0 8px" }}>
+                  <td style={{ ...cell, padding: "0 20px 0 8px" }}>
                     <MoreButton menu={hostMenu} itemKey={h.id} label={`More actions for ${h.name}`} small hidden />
                   </td>
                 </tr>
