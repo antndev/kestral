@@ -51,10 +51,43 @@ pub struct SecretMeta {
 struct Record {
     #[zeroize(skip)]
     kind: SecretKind,
+    #[serde(deserialize_with = "secret_bytes")]
     value: Vec<u8>,
     #[zeroize(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     created: Option<String>,
+}
+
+// A Vec that grows by push leaves each smaller buffer behind unwiped; this one
+// wipes the old buffer before it lets go of it.
+fn secret_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<u8>, D::Error> {
+    struct Bytes;
+    impl<'de> serde::de::Visitor<'de> for Bytes {
+        type Value = Vec<u8>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a byte array")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Vec<u8>, A::Error> {
+            let mut out = Zeroizing::new(Vec::with_capacity(256));
+            while let Some(b) = seq.next_element::<u8>()? {
+                if out.len() == out.capacity() {
+                    let mut bigger = Vec::with_capacity(out.capacity() * 2);
+                    bigger.extend_from_slice(&out);
+                    drop(std::mem::replace(&mut out, Zeroizing::new(bigger)));
+                }
+                out.push(b);
+            }
+            Ok(std::mem::take(&mut *out))
+        }
+    }
+    d.deserialize_seq(Bytes)
+}
+
+fn sealed_json(data: &BTreeMap<String, Record>) -> Result<Zeroizing<Vec<u8>>> {
+    let room = data.iter().map(|(id, r)| 6 * id.len() + 4 * r.value.len() + 160).sum::<usize>() + 16;
+    let mut out = Zeroizing::new(Vec::with_capacity(room));
+    serde_json::to_writer(&mut *out, data)?;
+    Ok(out)
 }
 
 fn now_stamp() -> Option<String> {
@@ -127,7 +160,7 @@ impl Vault {
     }
 
     fn persist_with(&self, key: &[u8; 32], salt: &[u8; 16], data: &BTreeMap<String, Record>) -> Result<()> {
-        let plaintext = Zeroizing::new(serde_json::to_vec(data)?);
+        let plaintext = sealed_json(data)?;
 
         let mut nonce_bytes = [0u8; 24];
         OsRng.fill_bytes(&mut nonce_bytes);
@@ -633,10 +666,16 @@ pub fn random_token() -> String {
 }
 
 pub fn load_or_create_token(path: &std::path::Path) -> String {
-    if let Ok(existing) = std::fs::read_to_string(path) {
-        let trimmed = existing.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
+    match std::fs::read_to_string(path) {
+        Ok(existing) if !existing.trim().is_empty() => return existing.trim().to_string(),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            tracing::error!(
+                "MCP token at {} could not be read: {e}. Using a token for this run only and keeping the file.",
+                path.display()
+            );
+            return random_token();
         }
     }
     let token = random_token();
@@ -666,12 +705,15 @@ mod tests {
         v.create(master).unwrap();
         v.put_secret("shared", SecretKind::Password, b"val").unwrap();
         v.put_secret("only", SecretKind::PrivateKey, b"key").unwrap();
+        let long: Vec<u8> = (0..3000u32).map(|i| (i % 251) as u8).collect();
+        v.put_secret("long", SecretKind::PrivateKey, &long).unwrap();
 
         v.lock();
         assert!(!v.is_unlocked());
         v.unlock(master).unwrap();
         assert_eq!(v.get_secret("shared").unwrap().to_vec(), b"val".to_vec());
         assert_eq!(v.get_secret("only").unwrap().to_vec(), b"key".to_vec());
+        assert_eq!(v.get_secret("long").unwrap().to_vec(), long);
 
         v.lock();
         assert!(v.unlock("wrong").is_err());

@@ -3,6 +3,17 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.53 - 2026-12-11
+
+### Security
+- Locking the vault leaves fewer copies of secrets behind in memory: buffers that held decrypted keys and passwords are wiped before they are freed, and the key derivation wipes its working memory.
+
+### Fixed
+- Cancel also works while the shell is opening, not only while connecting.
+- An MCP token file that cannot be read is no longer replaced, so the Claude Code connection keeps working after the problem is fixed.
+- A new identity whose save fails no longer leaves its new password behind in the keychain.
+- Renaming a key or password together with a new comment or value no longer writes the change under the old name first.
+
 ## 0.2.52 - 2026-12-11
 
 ### Security

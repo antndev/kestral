@@ -902,12 +902,12 @@ function KeyForm(p: { secret: SecretMeta; info: KeyInfo | undefined; takenIds: s
     setBusy(true);
     setErr("");
     try {
+      if (nextName !== p.secret.id) await p.onRename(nextName);
       if (comment.trim() !== comment0) {
-        await api.keySetComment(p.secret.id, comment.trim());
+        await api.keySetComment(nextName, comment.trim());
         p.onComment();
       }
-      if (nextName !== p.secret.id) await p.onRename(nextName);
-      else if (alive.current) p.onCancel();
+      if (nextName === p.secret.id && alive.current) p.onCancel();
       return true;
     } catch (e) {
       if (alive.current) {
@@ -1941,7 +1941,6 @@ function IdentityForm(p: { identity: Identity | null; identities: Identity[]; ke
   const [pwId, setPwId] = useState(init?.auth.kind === "password" ? initSecret : p.passwords[0]?.id ?? NEW_PASSWORD);
   const [pwName, setPwName] = useState("");
   const [pwValue, setPwValue] = useState("");
-  const createdPw = useRef<string | null>(null);
   const start = useRef({ kind, keyId, pwId }).current;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -1967,27 +1966,29 @@ function IdentityForm(p: { identity: Identity | null; identities: Identity[]; ke
     else if (kind === "key") {
       if (!keyId) return fail("Pick a key, or create one on the Keys tab first.");
       auth = { kind: "key", secret_id: keyId };
-    } else if (pwId === NEW_PASSWORD && !createdPw.current) {
+    } else if (pwId === NEW_PASSWORD) {
       const pn = pwName.trim();
       const v = nameError(pn, p.allIds);
       if (v) return fail(v === "Enter a name." ? "Enter a name for the password." : v);
       if (!pwValue) return fail("Enter the password.");
       auth = { kind: "password", secret_id: pn };
       newPw = { id: pn, value: pwValue };
-    } else auth = { kind: "password", secret_id: pwId === NEW_PASSWORD ? createdPw.current! : pwId };
+    } else auth = { kind: "password", secret_id: pwId };
     setBusy(true);
     setErr("");
+    let orphan: string | null = null;
     try {
       if (newPw) {
         if (nameTaken(newPw.id, (await api.secretList()).map((x) => x.id))) throw new Error("This name is already taken.");
         await api.secretPut(newPw.id, "password", newPw.value);
-        createdPw.current = newPw.id;
-        if (alive.current) setPwValue("");
+        orphan = newPw.id;
       }
       const id = init ? (await api.identityUpdate({ ...init, name: n, username: user.trim(), auth }), init.id) : (await api.identityAdd({ name: n, username: user.trim(), auth })).id;
+      orphan = null;
       await p.onDone(id);
       return true;
     } catch (e) {
+      if (orphan) await api.secretDelete(orphan).catch(() => {});
       if (alive.current) {
         setErr(errText(e));
         setBusy(false);
@@ -2076,11 +2077,11 @@ function IdentityForm(p: { identity: Identity | null; identities: Identity[]; ke
               {pwOptions.map((id) => (
                 <option key={id} value={id}>{missing(id, p.passwords) ? `${id} (missing)` : id}</option>
               ))}
-              <option value={NEW_PASSWORD}>{createdPw.current ? createdPw.current : "New password…"}</option>
+              <option value={NEW_PASSWORD}>New password…</option>
             </Select>
           </div>
           <div />
-          {pwId === NEW_PASSWORD && !createdPw.current && (
+          {pwId === NEW_PASSWORD && (
             <>
               <div>
                 <label style={fieldLabel} htmlFor="id-pw-name">Password name</label>
@@ -2122,8 +2123,8 @@ function PasswordForm(p: { secret: SecretMeta | null; taken: string[]; onCancel(
     setErr("");
     try {
       if (!editing && nameTaken(id, (await api.secretList()).map((x) => x.id))) throw new Error("This name is already taken.");
-      if (value) await api.secretPut(editing ? oldId : id, "password", value);
       if (editing && renamed) await p.onRename?.(oldId, id);
+      if (value) await api.secretPut(id, "password", value);
       await p.onDone(id);
       return true;
     } catch (e) {

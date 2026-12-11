@@ -164,24 +164,26 @@ pub async fn ssh_open_shell(
         r = attempt => r,
         _ = cancel.cancelled() => Err(AppError::Canceled),
     };
-    {
+    let clear_pending = || {
         let mut pending = sessions.1.lock().unwrap();
         if pending.get(&id).is_some_and(|(n, _)| *n == attempt_no) {
             pending.remove(&id);
         }
-    }
+    };
+    let report = |e: &AppError| match e {
+        AppError::AuthFailed { user, method, credential, message } => notify_with(
+            "auth-failed",
+            message,
+            Some(serde_json::json!({ "user": user, "method": method, "credential": credential })),
+        ),
+        AppError::Canceled => notify("canceled", ""),
+        other => notify("error", &other.to_string()),
+    };
     let connected = match outcome {
         Ok(s) => s,
         Err(e) => {
-            match &e {
-                AppError::AuthFailed { user, method, credential, message } => notify_with(
-                    "auth-failed",
-                    message,
-                    Some(serde_json::json!({ "user": user, "method": method, "credential": credential })),
-                ),
-                AppError::Canceled => notify("canceled", ""),
-                other => notify("error", &other.to_string()),
-            }
+            clear_pending();
+            report(&e);
             return Err(e);
         }
     };
@@ -189,37 +191,43 @@ pub async fn ssh_open_shell(
     let auth_summary = connected.auth;
     let session = connected.session;
     notify("opening-shell", "");
-    let channel = match session.channel_open_session().await {
+    let shell = async {
+        let channel = session
+            .channel_open_session()
+            .await
+            .map_err(|e| AppError::Ssh(format!("Channel: {e}")))?;
+        if host.forward_agent {
+            if let Err(e) = channel.agent_forward(true).await {
+                tracing::warn!("requesting agent forwarding failed: {e}");
+            }
+        }
+        for var in &host.options.env {
+            if let Err(e) = channel.set_env(false, var.name.clone(), var.value.clone()).await {
+                tracing::warn!("setting {} failed: {e}", var.name);
+            }
+        }
+        channel
+            .request_pty(true, "xterm-256color", cols.max(1), rows.max(1), 0, 0, &[])
+            .await
+            .map_err(|e| AppError::Ssh(format!("PTY: {e}")))?;
+        channel
+            .request_shell(true)
+            .await
+            .map_err(|e| AppError::Ssh(format!("Shell: {e}")))?;
+        Ok(channel)
+    };
+    let opened = tokio::select! {
+        r = shell => r,
+        _ = cancel.cancelled() => Err(AppError::Canceled),
+    };
+    clear_pending();
+    let channel = match opened {
         Ok(c) => c,
         Err(e) => {
-            let err = AppError::Ssh(format!("Channel: {e}"));
-            notify("error", &err.to_string());
-            return Err(err);
+            report(&e);
+            return Err(e);
         }
     };
-    if host.forward_agent {
-        if let Err(e) = channel.agent_forward(true).await {
-            tracing::warn!("requesting agent forwarding failed: {e}");
-        }
-    }
-    for var in &host.options.env {
-        if let Err(e) = channel.set_env(false, var.name.clone(), var.value.clone()).await {
-            tracing::warn!("setting {} failed: {e}", var.name);
-        }
-    }
-    if let Err(e) = channel
-        .request_pty(true, "xterm-256color", cols.max(1), rows.max(1), 0, 0, &[])
-        .await
-    {
-        let err = AppError::Ssh(format!("PTY: {e}"));
-        notify("error", &err.to_string());
-        return Err(err);
-    }
-    if let Err(e) = channel.request_shell(true).await {
-        let err = AppError::Ssh(format!("Shell: {e}"));
-        notify("error", &err.to_string());
-        return Err(err);
-    }
     notify("connected", &auth_summary);
 
     let (mut read_half, write_half) = channel.split();
