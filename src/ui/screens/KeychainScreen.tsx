@@ -266,6 +266,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
   const [newKey, setNewKey] = useState(false);
   const [notice, setNotice] = useNotice();
   const keyMenu = useMenu();
+  const focusEditOf = useRef<string | null>(null);
 
   // The app keeps its own copy of the secret list, so tell it about every vault change.
   const hostsChanged = useRef(p.onHostsChanged);
@@ -424,6 +425,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
   }, []);
 
   const keyAdded = async (id: string) => {
+    focusEditOf.current = id;
     setFilter("");
     await refresh(() => id);
     setNewKey(false);
@@ -526,7 +528,20 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
                   identitiesUsing={identitiesUsing(current.id)}
                   forwardedTo={forwardedTo(current.id)}
                   takenIds={allIds.filter((i) => i !== current.id)}
-                  onRename={(next) => renameSecret(current.id, next)}
+                  onRename={async (next) => {
+                    focusEditOf.current = next;
+                    try {
+                      await renameSecret(current.id, next);
+                    } catch (e) {
+                      focusEditOf.current = null;
+                      throw e;
+                    }
+                  }}
+                  claimEditFocus={() => {
+                    if (focusEditOf.current !== current.id) return false;
+                    focusEditOf.current = null;
+                    return true;
+                  }}
                   onShowIdentities={() => setTab("identities")}
                   onDelete={() => deleteSecret(current.id)}
                   onRetry={() => retryKey(current.id)}
@@ -690,6 +705,7 @@ function KeyDetail(p: {
   onRetry(): void;
   onEditHost?(h: Host): void;
   onShowIdentities(): void;
+  claimEditFocus(): boolean;
   menu: MenuState;
 }) {
   const alive = useAlive();
@@ -698,6 +714,9 @@ function KeyDetail(p: {
   const [mode, setMode] = useState<"view" | "edit">("view");
   const editRef = useRef<HTMLButtonElement>(null);
   const [modal, setModal] = useState<"delete" | "export" | "show" | null>(null);
+  useEffect(() => {
+    if (p.claimEditFocus()) requestAnimationFrame(() => editRef.current?.focus());
+  }, []);
   const [privCopied, flashPriv] = useFlash();
   const [notice, setNotice] = useNotice();
   const [fpCopied, flashFp] = useFlash();
@@ -1511,14 +1530,14 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                 <th scope="col" style={{ ...th, paddingLeft: 20 }}>Key</th>
                 <th scope="col" style={th}>Type</th>
                 <th scope="col" style={th}>Fingerprint</th>
-                <th scope="col" style={{ width: 90, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ width: 60, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {local.keys.map((k) => {
                 const inVault = vaultByFp.get(k.fingerprint);
                 return (
-                  <tr key={k.fingerprint} data-reveal onContextMenu={(e) => keyMenu.openAt(e, k.fingerprint)}>
+                  <tr key={k.fingerprint} onContextMenu={(e) => keyMenu.openAt(e, k.fingerprint)}>
                     <td style={{ ...cell, height: 40, paddingLeft: 20 }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{k.comment || <span style={{ fontWeight: 400, color: "var(--text-3)" }}>No comment</span>}</span>
@@ -1539,7 +1558,6 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                         <button type="button" aria-label="Copy public key" title={copied === k.fingerprint ? "Copied" : "Copy public key"} onClick={() => void copyPub(k)} style={{ ...iconBtn, color: copied === k.fingerprint ? "var(--ok)" : "var(--text-2)" }}>
                           {copied === k.fingerprint ? <CheckIcon size={14} /> : <CopyIcon />}
                         </button>
-                        {inVault ? <MoreButton menu={keyMenu} itemKey={k.fingerprint} label={`More actions for ${k.comment || k.fingerprint}`} small hidden /> : <span aria-hidden="true" style={{ width: 28, flex: "none" }} />}
                       </div>
                     </td>
                   </tr>
@@ -1567,18 +1585,17 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
             <thead>
               <tr>
                 <th scope="col" style={{ ...th, paddingLeft: 20 }}>Host</th>
-                <th scope="col" style={th}>Forwarded keys</th>
-                <th scope="col" style={{ width: 62, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
+                <th scope="col" style={{ ...th, paddingRight: 20 }}>Forwarded keys</th>
               </tr>
             </thead>
             <tbody>
               {forwarding.map((h) => (
-                <tr key={h.id} data-reveal onContextMenu={(e) => hostMenu.openAt(e, h.id)}>
+                <tr key={h.id} onContextMenu={(e) => hostMenu.openAt(e, h.id)}>
                   <td style={{ ...cell, height: 48, width: "35%", paddingLeft: 20 }}>
                     <HostName host={h} onEditHost={p.onEditHost} />
                     <div style={{ fontSize: 12, color: "var(--text-2)", overflowWrap: "anywhere" }}>{h.username ? `${h.username}@` : ""}{h.hostname}</div>
                   </td>
-                  <td style={cell}>
+                  <td style={{ ...cell, paddingRight: 20 }}>
                     {h.agent_keys.length === 0 ? (
                       <span style={warnText}>
                         <WarningIcon size={14} />
@@ -1615,9 +1632,6 @@ function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identit
                         })}
                       </div>
                     )}
-                  </td>
-                  <td style={{ ...cell, padding: "0 20px 0 8px" }}>
-                    <MoreButton menu={hostMenu} itemKey={h.id} label={`More actions for ${h.name}`} small hidden />
                   </td>
                 </tr>
               ))}

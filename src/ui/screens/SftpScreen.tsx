@@ -16,7 +16,6 @@ import {
   ChevronIcon,
   CloseIcon,
   CopyIcon,
-  DotsIcon,
   DownloadIcon,
   FileIcon,
   FolderIcon,
@@ -1500,7 +1499,7 @@ function PaneView({
     );
   } else {
     const rows = pane.visible;
-    const colCount = 2 + (showModified ? 1 : 0) + (showPerms ? 1 : 0) + 1;
+    const colCount = 2 + (showModified ? 1 : 0) + (showPerms ? 1 : 0);
     body = (
       <div
         ref={setListRef}
@@ -1525,7 +1524,6 @@ function PaneView({
             <col style={{ width: 84 }} />
             {showModified && <col style={{ width: 128 }} />}
             {showPerms && <col style={{ width: 108 }} />}
-            <col style={{ width: 34 }} />
           </colgroup>
           <thead>
             <tr>
@@ -1533,9 +1531,6 @@ function PaneView({
               {sortHeader("size", "Size", "right")}
               {showModified && sortHeader("mtime", "Modified")}
               {showPerms && sortHeader("perm", "Permissions")}
-              <th scope="col" style={th}>
-                <span style={srOnly}>Actions</span>
-              </th>
             </tr>
           </thead>
           <tbody>
@@ -1583,7 +1578,6 @@ function PaneView({
                     if (el) rowRefs.current.set(e.path, el);
                     else rowRefs.current.delete(e.path);
                   }}
-                  data-reveal=""
                   aria-selected={isSel}
                   onMouseDown={(ev) => h.onRowMouseDown(e, ev)}
                   onClick={(ev) => h.onRowClick(e, ev)}
@@ -1640,22 +1634,6 @@ function PaneView({
                     </td>
                   )}
                   {showPerms && <td style={{ ...td, fontFamily: MONO, fontSize: 12 }}>{fmtPerms(e.permissions)}</td>}
-                  <td style={{ ...td, padding: "0 6px" }}>
-                    <button
-                      type="button"
-                      aria-label={`Actions for ${e.name}`}
-                      title="Actions"
-                      data-hover-only={isSel ? undefined : ""}
-                      tabIndex={isSel ? undefined : -1}
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        h.onRowMenu(e, { el: ev.currentTarget });
-                      }}
-                      style={smallIconBtn}
-                    >
-                      <DotsIcon />
-                    </button>
-                  </td>
                 </tr>
               );
             })}

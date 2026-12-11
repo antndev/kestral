@@ -3,6 +3,14 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.50 - 2026-12-11
+
+### Changed
+- SFTP and the Agent tab of the keychain no longer show a "…" button when you hover a row. Right-click a row instead; in SFTP Delete, F2 and the menu key work as before.
+
+### Fixed
+- After you rename or add a key, the focus lands on its Edit button again.
+
 ## 0.2.49 - 2026-12-10
 
 ### Changed
