@@ -120,10 +120,8 @@ impl Services {
         let host = self.hosts.get(host_id)?;
         let host_id_s = host.id.to_string();
 
-        // Gate the kill switch on is_active so a stale MCP client cannot fire the
-        // 'AI stopped' alarm and spam the audit while AI is already off; when off,
-        // the gate below denies with AiInactive instead.
-        if self.policy.is_active() && self.policy.mentions_protected(command) {
+        self.require_active(&host, command)?;
+        if self.policy.mentions_protected(command) {
             self.trip_protected(&host.name, &host_id_s, command, command).await;
             return Err(AppError::PathNotAllowed(
                 "this command refers to a protected path. AI access has been stopped; re-enable it yourself to continue."
@@ -131,9 +129,7 @@ impl Services {
             ));
         }
 
-        if self.policy.is_active() {
-            crate::commands::ensure_reviewed(self, &host)?;
-        }
+        crate::commands::ensure_reviewed(self, &host)?;
         match self.policy.gate(host.ai_policy) {
             Gate::Denied(reason) => {
                 self.record_denied(&host_id_s, &host.name, command, reason);
@@ -194,6 +190,20 @@ impl Services {
             DeniedReason::AiInactive => ("AI off", ""),
         };
         self.audit.record_denied(scope, host_id, host_name, command, text);
+    }
+
+    // A stale MCP client must not fire the 'AI stopped' alarm while AI is off,
+    // and the guards below must not depend on a second read of the switch.
+    fn require_active(&self, host: &Host, action: &str) -> Result<()> {
+        if self.policy.is_active() {
+            return Ok(());
+        }
+        self.record_denied(&host.id.to_string(), &host.name, action, DeniedReason::AiInactive);
+        Err(AppError::AiDisabled)
+    }
+
+    fn require_active_id(&self, host_id: Uuid, action: &str) -> Result<()> {
+        self.require_active(&self.hosts.get(host_id)?, action)
     }
 
     fn require_unlocked(&self) -> Result<()> {
@@ -259,9 +269,7 @@ impl Services {
         action: &str,
     ) -> Result<(Host, &'static str)> {
         let host = self.hosts.get(host_id)?;
-        if self.policy.is_active() {
-            crate::commands::ensure_reviewed(self, &host)?;
-        }
+        crate::commands::ensure_reviewed(self, &host)?;
         let hid = host.id.to_string();
         let gate = self.policy.gate(host.ai_file_policy);
         if let Gate::Denied(reason) = gate {
@@ -338,6 +346,14 @@ impl Services {
         self.ssh.exec_on(&session, host, command).await
     }
 
+    async fn checked_sftp(&self, host: &Host, action: &str, remote: &str) -> Result<sftp::SftpHandle> {
+        let h = self.pooled_sftp(host).await?;
+        if let Some(real) = h.resolve(remote).await {
+            self.guard_protected(host.id, action, &real).await?;
+        }
+        Ok(h)
+    }
+
     async fn pooled_sftp(&self, host: &Host) -> Result<sftp::SftpHandle> {
         let allowed = || self.regate(host.id, true);
         let session = self.ai_pool.session(&self.ssh, &self.vault, host, &allowed).await?;
@@ -354,9 +370,10 @@ impl Services {
     pub async fn ai_sftp_list(&self, host_id: Uuid, path: &str) -> Result<Vec<FileEntry>> {
         self.require_unlocked()?;
         let action = format!("sftp list {path}");
+        self.require_active_id(host_id, &action)?;
         self.guard_protected(host_id, &action, path).await?;
         let (host, decision) = self.authorize_file(host_id, &action).await?;
-        let result = match self.pooled_sftp(&host).await {
+        let result = match self.checked_sftp(&host, &action, path).await {
             Ok(h) => h.list(path).await,
             Err(e) => Err(e),
         };
@@ -383,12 +400,11 @@ impl Services {
         result
     }
 
-    /// If AI is active and the remote path is protected, trip the kill switch and
-    /// return an error; otherwise Ok. Protected paths are off-limits to the AI for
-    /// both reads and writes. Gated on is_active so a stale MCP client cannot fire
-    /// the kill switch while AI is already off.
+    /// If the remote path is protected, trip the kill switch and return an error;
+    /// otherwise Ok. Protected paths are off-limits to the AI for both reads and
+    /// writes. Callers check require_active first.
     async fn guard_protected(&self, host_id: Uuid, action: &str, remote: &str) -> Result<()> {
-        if self.policy.is_active() && self.policy.is_protected(remote) {
+        if self.policy.is_protected(remote) {
             return Err(self.refuse_protected(host_id, action, remote).await);
         }
         Ok(())
@@ -429,7 +445,7 @@ impl Services {
         if !plain_local(&effective) {
             return Err(self.refuse_share(host_id, action));
         }
-        if self.policy.is_active() && self.policy.is_app_data(&effective) {
+        if self.policy.is_app_data(&effective) {
             return Err(self.refuse_protected(host_id, action, raw).await);
         }
         Ok(())
@@ -438,6 +454,7 @@ impl Services {
     pub async fn ai_sftp_download(&self, host_id: Uuid, remote: &str, local: &str) -> Result<u64> {
         self.require_unlocked()?;
         let action = format!("sftp download {remote} -> {local}");
+        self.require_active_id(host_id, &action)?;
         // The local target is unconstrained, but a protected path on either side
         // (e.g. writing onto a local authorized_keys) still trips the kill switch.
         self.guard_protected(host_id, &action, remote).await?;
@@ -447,7 +464,7 @@ impl Services {
         if let Some(parent) = local_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let result = match self.pooled_sftp(&host).await {
+        let result = match self.checked_sftp(&host, &action, remote).await {
             Ok(h) => h.download(remote, &local_path, &sftp::Xfer::limited(sftp::MAX_AI_DOWNLOAD)).await,
             Err(e) => Err(e),
         };
@@ -458,11 +475,12 @@ impl Services {
     pub async fn ai_sftp_upload(&self, host_id: Uuid, local: &str, remote: &str) -> Result<u64> {
         self.require_unlocked()?;
         let action = format!("sftp upload {local} -> {remote}");
+        self.require_active_id(host_id, &action)?;
         self.guard_protected(host_id, &action, remote).await?;
         let local_path = resolve_local(local);
         self.guard_local(host_id, &action, local, &local_path).await?;
         let (host, decision) = self.authorize_file(host_id, &action).await?;
-        let result = match self.pooled_sftp(&host).await {
+        let result = match self.checked_sftp(&host, &action, remote).await {
             Ok(h) => h.upload(&local_path, remote, &sftp::Xfer::default()).await,
             Err(e) => Err(e),
         };

@@ -192,6 +192,14 @@ impl AuditLog {
         // Hold the disk lock across the append and any compaction, so no other
         // thread's append lands between a compaction's snapshot and its rename.
         let _disk = self.disk_lock.lock().unwrap();
+        let waiting = std::mem::take(&mut *self.pending.lock().unwrap());
+        for old in waiting {
+            if self.append(&old) {
+                self.line_count.fetch_add(1, Ordering::SeqCst);
+            } else {
+                self.defer(old);
+            }
+        }
         let written = self.append(&entry);
         if !written {
             self.defer(entry.clone());
@@ -297,7 +305,7 @@ impl AuditLog {
                 let compact: String = String::from_utf8_lossy(&sealed)
                     .split_whitespace()
                     .collect();
-                Some(format!("{compact}\n"))
+                Some(format!("\n{compact}\n"))
             }
             Err(e) => {
                 tracing::warn!("Audit entry could not be encrypted ({e}), written after the next unlock");
@@ -392,13 +400,38 @@ mod tests {
     }
 
     #[test]
+    fn a_torn_line_and_a_deferred_entry_survive_without_a_restart() {
+        let dir = std::env::temp_dir().join(format!("kestral_audit_{}", random_token()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log_path = dir.join("audit.log");
+        let vault = Arc::new(crate::vault::Vault::new(dir.join("vault.json")));
+        vault.create("pw").unwrap();
+
+        let log = AuditLog::new(log_path.clone(), vault.clone());
+        log.record("h1".into(), "homelab".into(), "a".into(), "allowed", Some(0), true, None);
+        use std::io::Write;
+        std::fs::OpenOptions::new().append(true).open(&log_path).unwrap().write_all(b"torn").unwrap();
+        vault.lock();
+        log.record("h1".into(), "homelab".into(), "b".into(), "allowed", Some(0), true, None);
+        vault.unlock("pw").unwrap();
+        log.record("h1".into(), "homelab".into(), "c".into(), "allowed", Some(0), true, None);
+
+        let again = AuditLog::new(log_path.clone(), vault.clone());
+        again.load();
+        let commands: Vec<String> = again.list().iter().map(|e| e.command.clone()).collect();
+        assert_eq!(commands, ["a", "b", "c"]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn locked_vault_never_loses_or_truncates_entries() {
         let dir = std::env::temp_dir().join(format!("kestral_audit_{}", random_token()));
         std::fs::create_dir_all(&dir).unwrap();
         let log_path = dir.join("audit.log");
         let vault = Arc::new(crate::vault::Vault::new(dir.join("vault.json")));
         vault.create("pw").unwrap();
-        let lines = || std::fs::read_to_string(&log_path).unwrap().lines().count();
+        let lines = || std::fs::read_to_string(&log_path).unwrap().lines().filter(|l| !l.is_empty()).count();
 
         let log = AuditLog::new(log_path.clone(), vault.clone());
         log.record("h1".into(), "homelab".into(), "uptime".into(), "allowed", Some(0), true, None);

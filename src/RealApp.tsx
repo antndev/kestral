@@ -112,7 +112,7 @@ type Toast = { id: number; kind: "info" | "error" | "ok"; text: string; sticky?:
 function Toasts({ items, onDismiss }: { items: Toast[]; onDismiss: (id: number) => void }) {
   if (items.length === 0) return null;
   return (
-    <div style={{ position: "fixed", right: 16, bottom: 16, zIndex: 100000, display: "flex", flexDirection: "column", gap: 8, maxWidth: 420 }}>
+    <div data-no-leave style={{ position: "fixed", right: 16, bottom: 16, zIndex: 100000, display: "flex", flexDirection: "column", gap: 8, maxWidth: 420 }}>
       {items.map((t) => (
         <div key={t.id} role={t.kind === "error" ? "alert" : "status"} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 10px 10px 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", fontSize: 12 }}>
           <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 5, flex: "none", borderRadius: "50%", background: t.kind === "error" ? "var(--err)" : t.kind === "ok" ? "var(--ok)" : "var(--accent)" }} />
@@ -127,6 +127,17 @@ function Toasts({ items, onDismiss }: { items: Toast[]; onDismiss: (id: number) 
 }
 
 // ------------------------------------------------------------------ AI changed hosts
+
+function withJumps(ids: string[], hosts: Host[]): Set<string> {
+  const out = new Set<string>();
+  for (let id of ids) {
+    while (id && !out.has(id)) {
+      out.add(id);
+      id = hosts.find((h) => h.id === id)?.jump_host_id ?? "";
+    }
+  }
+  return out;
+}
 
 function signIn(h: Host, identities: Identity[] | null): { user: string; method: string } {
   const a = h.auth;
@@ -222,6 +233,10 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   const [approvals, setApprovals] = useState<(ApprovalRequest & { receivedAt: number; expired?: boolean })[]>([]);
   const [aiStopped, setAiStopped] = useState<{ host_name: string; path: string } | null>(null);
   const [hostKeyReqs, setHostKeyReqs] = useState<(HostKeyRequest & { receivedAt: number; expired?: boolean; replaced?: boolean })[]>([]);
+  const [identities, setIdentities] = useState<Identity[] | null>(null);
+  useEffect(() => {
+    api.identityList().then(setIdentities, () => {});
+  }, [hosts, approvals.length, hostKeyReqs.length]);
   const replacedKeys = useRef(new Set<string>());
   const [bellTabs, setBellTabs] = useState<Set<string>>(new Set());
   const [changedKeys, setChangedKeys] = useState<(HostKeyChanged & { at: number })[]>([]);
@@ -388,11 +403,13 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   }
 
   const hostFor = (host: string, port: number) => hosts.find((h) => h.hostname.toLowerCase() === host.toLowerCase() && h.port === port);
+  const userOf = (h: Host) => signIn(h, identities).user;
   const hostNameFor = (host: string, port: number) => hostFor(host, port)?.name;
   const aiChangedAt = (host: string, port: number) => hosts.some((h) => h.ai_changed && h.hostname.toLowerCase() === host.toLowerCase() && h.port === port);
 
   const gateAi = useCallback((ids: string[], then: () => void, label = "Connect") => {
-    const changed = hostsRef.current.filter((h) => ids.includes(h.id) && h.ai_changed);
+    const chain = withJumps(ids, hostsRef.current);
+    const changed = hostsRef.current.filter((h) => chain.has(h.id) && h.ai_changed);
     if (changed.length === 0) {
       then();
       return;
@@ -550,7 +567,8 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       }
       const target = opts.target && hasPane(s.layout, opts.target) ? opts.target : s.focus && hasPane(s.layout, s.focus) ? s.focus : leaves(s.layout)[0];
       const hostId = opts.hostId ?? specsRef.current[target]?.hostId ?? s.host.id;
-      if (hostsRef.current.some((x) => x.id === hostId && x.ai_changed)) {
+      const chain = withJumps([hostId], hostsRef.current);
+      if (hostsRef.current.some((x) => chain.has(x.id) && x.ai_changed)) {
         gateAi([hostId], () => {
           if (splitPane(tabId, opts)) selectTab(tabId);
         });
@@ -845,7 +863,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
         : q.identity.startsWith("identity:")
           ? h.auth.kind === "identity" && h.auth.identity_id === q.identity.slice(9)
           : h.auth.kind === "key" && h.auth.secret_id === q.identity);
-    const match = hosts.find((h) => h.hostname.toLowerCase() === q.hostname.toLowerCase() && h.port === q.port && (!q.username || h.username === q.username) && sameIdentity(h));
+    const match = hosts.find((h) => h.hostname.toLowerCase() === q.hostname.toLowerCase() && h.port === q.port && (!q.username || userOf(h) === q.username) && sameIdentity(h));
     if (match) {
       openTerminal(match);
       return;
@@ -872,7 +890,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
           const out: Session[] = [];
           for (const s of ss) {
             if (!s.layout) {
-              if (s.host.id !== h.id) out.push(s);
+              if (s.host.id !== h.id || sftpUnsaved.current.has(s.tabId)) out.push(s);
               continue;
             }
             const doomed = leaves(s.layout).filter((id) => (specsRef.current[id]?.hostId ?? s.host.id) === h.id);
@@ -1299,7 +1317,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
           expired={hostKeyReqs[0].expired}
           replaced={hostKeyReqs[0].replaced}
           hostName={hostNameFor(hostKeyReqs[0].host, hostKeyReqs[0].port)}
-          user={hostFor(hostKeyReqs[0].host, hostKeyReqs[0].port)?.username}
+          user={((h) => h && userOf(h))(hostFor(hostKeyReqs[0].host, hostKeyReqs[0].port))}
           aiChanged={aiChangedAt(hostKeyReqs[0].host, hostKeyReqs[0].port)}
           onAnswer={(accept, save) => {
             const r = hostKeyReqs[0];
@@ -1333,7 +1351,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
           req={approvals[0]}
           address={(() => {
             const h = hosts.find((x) => x.id === approvals[0].host_id);
-            return h ? `${h.username}@${h.hostname}:${h.port}` : undefined;
+            return h ? `${userOf(h)}@${h.hostname}:${h.port}` : undefined;
           })()}
           receivedAt={approvals[0].receivedAt}
           expired={approvals[0].expired}

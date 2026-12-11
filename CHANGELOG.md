@@ -3,6 +3,28 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.52 - 2026-12-11
+
+### Security
+- Saving a host in the editor no longer clears the review of a SOCKS forward the AI created.
+- A server can no longer get agent signatures once you turn agent forwarding off, remove the key or lock the vault, even in a session that is already open.
+- The protected path check no longer depends on when AI access is switched on, also covers paths reached through a symlink, and recognises more spellings in commands.
+- Importing known hosts no longer trusts an old key when both lines are hashed.
+- An AI change to a host or a port forward can no longer undo a change you made at the same moment.
+
+### Fixed
+- A folder download stops instead of overwriting a file whose name differs only in upper and lower case.
+- Deleting a host keeps an SFTP tab that still has unsaved changes or running transfers.
+- Choosing RSA for a new key suggests the matching name and no longer creates a key when you leave the form.
+- Signing in gives up after two minutes instead of waiting forever, and stopping a forward no longer hangs when the network is gone.
+- ProxyJump with several hops is imported as the whole chain.
+- The AI review prompt also appears when the AI changed a jump host.
+- Quick connect, the host key prompt and the AI approval prompt show the user name of a host's identity.
+- Clicking a notification no longer saves and closes the form you are editing.
+- A vault file that cannot be read is reported instead of offering to create a new vault.
+- The audit log keeps every entry after a crash and writes delayed entries without a restart.
+- The tray setting is saved safely and stays unchanged when saving fails.
+
 ## 0.2.51 - 2026-12-11
 
 ### Changed

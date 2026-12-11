@@ -22,7 +22,7 @@ fn parse_id(id: &str) -> Result<Uuid> {
 
 #[tauri::command]
 pub async fn vault_exists(state: State<'_, AppState>) -> Result<bool> {
-    Ok(state.services.vault.exists())
+    state.services.vault.exists()
 }
 
 #[tauri::command]
@@ -197,7 +197,9 @@ pub async fn vault_import(
     })
     .await?;
     if let Some(s) = &report.settings {
-        settings.set_minimize_to_tray(s.minimize_to_tray);
+        if let Err(e) = settings.set_minimize_to_tray(s.minimize_to_tray) {
+            tracing::warn!("imported tray setting not saved: {e}");
+        }
     }
     Ok(report)
 }
@@ -1171,8 +1173,7 @@ pub async fn settings_set_minimize_to_tray(
     settings: State<'_, Arc<crate::settings::SettingsStore>>,
     enabled: bool,
 ) -> Result<()> {
-    settings.set_minimize_to_tray(enabled);
-    Ok(())
+    settings.set_minimize_to_tray(enabled)
 }
 
 #[tauri::command]

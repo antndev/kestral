@@ -99,8 +99,8 @@ pub struct PortForward {
 
 impl PortForward {
     pub fn same_tunnel(&self, o: &PortForward) -> bool {
-        (self.kind, &self.local_host, self.local_port, &self.remote_host, self.remote_port)
-            == (o.kind, &o.local_host, o.local_port, &o.remote_host, o.remote_port)
+        let target = self.kind == ForwardKind::Dynamic || (&self.remote_host, self.remote_port) == (&o.remote_host, o.remote_port);
+        (self.kind, &self.local_host, self.local_port) == (o.kind, &o.local_host, o.local_port) && target
     }
 }
 
@@ -336,5 +336,10 @@ mod tests {
         let mut added = vec![fwd(Uuid::new_v4(), 8080, true)];
         carry_ai_review(&mut added, &stored);
         assert!(!added[0].ai_edited);
+
+        let socks = |host: &str, port: u16| PortForward { kind: ForwardKind::Dynamic, local_host: "0.0.0.0".into(), remote_host: host.into(), remote_port: port, ..fwd(id, 1080, true) };
+        let mut from_editor = vec![PortForward { name: "proxy".into(), ai_edited: false, ..socks("", 0) }];
+        carry_ai_review(&mut from_editor, &[socks("localhost", 1)]);
+        assert!(from_editor[0].ai_edited);
     }
 }

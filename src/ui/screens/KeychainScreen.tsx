@@ -1480,7 +1480,8 @@ export function GenerateDialog(p: { taken: string[]; inline?: boolean; head?: Re
     setFamily(f);
     setAlgo(next.sizes[0].id);
     const suggestion = freeName(`id_${f}`, p.taken);
-    setName((cur) => (!cur.trim() || cur === suggestedRef.current ? suggestion : cur));
+    const prev = suggestedRef.current;
+    setName((cur) => (!cur.trim() || cur === prev ? suggestion : cur));
     suggestedRef.current = suggestion;
     setErr("");
   }

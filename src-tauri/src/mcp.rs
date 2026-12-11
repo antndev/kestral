@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::error::AppError;
 use crate::model::{AiPolicy, AuthMethod, ForwardKind, Host, NewHost, NewSnippet, PortForward, Snippet};
 use crate::state::Services;
 use crate::vault::{SecretKind, Vault};
@@ -436,73 +437,75 @@ impl KestralMcp {
                 ))]))
             }
         };
-        let existing = match self.services.hosts.get(id) {
-            Ok(h) => h,
-            Err(e) => return Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
-        };
-        let auth = match (a.auth_kind, a.secret_id) {
-            (None, None) => existing.auth.clone(),
+        let new_auth = match (a.auth_kind, a.secret_id) {
+            (None, None) => None,
             (None, Some(_)) => {
                 return Ok(CallToolResult::error(vec![Content::text(
                     "auth_kind is required when secret_id is given",
                 )]))
             }
             (Some(kind), secret_id) => match build_auth(&kind, secret_id, &self.services.vault) {
-                Ok(au) => au,
+                Ok(au) => Some(au),
                 Err(e) => return Ok(CallToolResult::error(vec![Content::text(e)])),
             },
         };
-        let target_changed = a.hostname != existing.hostname
-            || a.port != existing.port
-            || a.username != existing.username
-            || auth != existing.auth;
-        let updated = Host {
-            id,
-            name: a.name,
-            hostname: a.hostname,
-            port: a.port,
-            username: a.username,
-            auth,
-            ai_policy: if target_changed {
-                AiPolicy::Locked
-            } else {
-                existing.ai_policy
-            },
-            ai_file_policy: if target_changed {
-                AiPolicy::Locked
-            } else {
-                existing.ai_file_policy
-            },
-            // If the target changed, drop the forwarding config too, so the AI
-            // cannot repoint a host to a server it controls while keeping the
-            // vault-agent keys exposed. The user must re-enable it for the new
-            // target, exactly as the AI policy is reset.
-            forward_agent: if target_changed {
-                false
-            } else {
-                existing.forward_agent
-            },
-            agent_keys: if target_changed {
-                Vec::new()
-            } else {
-                existing.agent_keys
-            },
-            forwards: existing
-                .forwards
-                .into_iter()
-                .map(|mut f| {
-                    f.ai_edited |= target_changed;
-                    f
-                })
-                .collect(),
-            group: a.group.unwrap_or(existing.group),
-            tags: a.tags.unwrap_or(existing.tags),
-            jump_host_id: existing.jump_host_id,
-            options: existing.options,
-            ai_changed: target_changed || existing.ai_changed,
-        };
-        match self.services.hosts.update_relocking(updated.clone(), target_changed) {
-            Ok(dependents) => {
+        let mut target_changed = false;
+        let result = self.services.hosts.update_from(id, |existing| {
+            let existing = existing.clone();
+            let auth = new_auth.unwrap_or_else(|| existing.auth.clone());
+            target_changed = a.hostname != existing.hostname
+                || a.port != existing.port
+                || a.username != existing.username
+                || auth != existing.auth;
+            let updated = Host {
+                id,
+                name: a.name,
+                hostname: a.hostname,
+                port: a.port,
+                username: a.username,
+                auth,
+                ai_policy: if target_changed {
+                    AiPolicy::Locked
+                } else {
+                    existing.ai_policy
+                },
+                ai_file_policy: if target_changed {
+                    AiPolicy::Locked
+                } else {
+                    existing.ai_file_policy
+                },
+                // If the target changed, drop the forwarding config too, so the AI
+                // cannot repoint a host to a server it controls while keeping the
+                // vault-agent keys exposed. The user must re-enable it for the new
+                // target, exactly as the AI policy is reset.
+                forward_agent: if target_changed {
+                    false
+                } else {
+                    existing.forward_agent
+                },
+                agent_keys: if target_changed {
+                    Vec::new()
+                } else {
+                    existing.agent_keys
+                },
+                forwards: existing
+                    .forwards
+                    .into_iter()
+                    .map(|mut f| {
+                        f.ai_edited |= target_changed;
+                        f
+                    })
+                    .collect(),
+                group: a.group.unwrap_or(existing.group),
+                tags: a.tags.unwrap_or(existing.tags),
+                jump_host_id: existing.jump_host_id,
+                options: existing.options,
+                ai_changed: target_changed || existing.ai_changed,
+            };
+            Ok((updated, target_changed))
+        });
+        match result {
+            Ok((updated, dependents)) => {
                 if target_changed {
                     if let Some(app) = crate::events::app() {
                         use tauri::Manager;
@@ -723,17 +726,16 @@ impl KestralMcp {
         let Some(host_id) = self.resolve_host(&a.host_id) else {
             return Ok(CallToolResult::error(vec![Content::text(format!("Unknown host: {}", a.host_id))]));
         };
-        let mut host = match self.services.hosts.get(host_id) {
-            Ok(h) => h,
-            Err(e) => return Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
-        };
         let fwd = match build_forward(Uuid::new_v4(), a.forward, String::new()) {
             Ok(f) => f,
             Err(e) => return Ok(CallToolResult::error(vec![Content::text(e)])),
         };
-        host.forwards.push(fwd.clone());
-        match self.services.hosts.update(host.clone()) {
-            Ok(()) => {
+        let added = self.services.hosts.change(host_id, |h| {
+            h.forwards.push(fwd.clone());
+            Ok(h.clone())
+        });
+        match added {
+            Ok(host) => {
                 crate::events::data_changed("hosts");
                 self.services.audit.record(
                     host.id.to_string(),
@@ -771,26 +773,19 @@ impl KestralMcp {
         let Some(host_id) = self.resolve_host(&a.host_id) else {
             return Ok(CallToolResult::error(vec![Content::text(format!("Unknown host: {}", a.host_id))]));
         };
-        let mut host = match self.services.hosts.get(host_id) {
-            Ok(h) => h,
-            Err(e) => return Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
-        };
-        let Some(idx) = Uuid::parse_str(&a.forward_id).ok().and_then(|id| host.forwards.iter().position(|f| f.id == id)) else {
-            return Ok(CallToolResult::error(vec![Content::text(format!(
-                "Unknown port forward {} on '{}'",
-                a.forward_id, host.name
-            ))]));
-        };
-        let existing = host.forwards[idx].clone();
-        let mut fwd = match build_forward(existing.id, a.forward, existing.name) {
-            Ok(f) => f,
-            Err(e) => return Ok(CallToolResult::error(vec![Content::text(e)])),
-        };
-        fwd.autostart = existing.autostart;
-        fwd.start_on_connect = existing.start_on_connect;
-        host.forwards[idx] = fwd.clone();
-        match self.services.hosts.update(host.clone()) {
-            Ok(()) => {
+        let changed = self.services.hosts.change(host_id, |host| {
+            let Some(idx) = Uuid::parse_str(&a.forward_id).ok().and_then(|id| host.forwards.iter().position(|f| f.id == id)) else {
+                return Err(AppError::Other(format!("Unknown port forward {} on '{}'", a.forward_id, host.name)));
+            };
+            let existing = host.forwards[idx].clone();
+            let mut fwd = build_forward(existing.id, a.forward, existing.name).map_err(AppError::Other)?;
+            fwd.autostart = existing.autostart;
+            fwd.start_on_connect = existing.start_on_connect;
+            host.forwards[idx] = fwd.clone();
+            Ok((host.clone(), fwd))
+        });
+        match changed {
+            Ok((host, fwd)) => {
                 if let Some(app) = crate::events::app() {
                     use tauri::Manager;
                     app.state::<crate::forward::ForwardManager>().stop(host.id, fwd.id).await;

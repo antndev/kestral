@@ -264,10 +264,19 @@ impl HostStore {
         self.update_relocking(host, false).map(|_| ())
     }
 
-    pub fn update_relocking(&self, mut host: Host, relock: bool) -> Result<Vec<Uuid>> {
+    pub fn update_relocking(&self, host: Host, relock: bool) -> Result<Vec<Uuid>> {
+        self.update_from(host.id, |_| Ok((host, relock))).map(|(_, locked)| locked)
+    }
+
+    /// Builds the new host from the stored one while the store is locked, so a
+    /// change that lands in between is never overwritten with a stale copy.
+    pub fn update_from(&self, id: Uuid, build: impl FnOnce(&Host) -> Result<(Host, bool)>) -> Result<(Host, Vec<Uuid>)> {
+        let mut hosts = self.hosts.lock().unwrap();
+        let current = hosts.iter().find(|h| h.id == id).ok_or_else(|| AppError::NotFound(id.to_string()))?;
+        let (mut host, relock) = build(current)?;
+        host.id = id;
         host.normalize();
         check_address(&host)?;
-        let mut hosts = self.hosts.lock().unwrap();
         if name_taken(&hosts, &host.name, host.id) {
             return Err(AppError::Other(format!(
                 "A host named '{}' already exists",
@@ -275,17 +284,16 @@ impl HostStore {
             )));
         }
         check_jump(&hosts, &host)?;
-        let id = host.id;
         let mut next = hosts.clone();
         let slot = next
             .iter_mut()
             .find(|h| h.id == id)
             .ok_or_else(|| AppError::NotFound(id.to_string()))?;
-        *slot = host;
+        *slot = host.clone();
         let locked = if relock { lock_chained(&mut next, id) } else { Vec::new() };
         self.save(&next)?;
         *hosts = next;
-        Ok(locked)
+        Ok((host, locked))
     }
 
     pub fn remove(&self, id: Uuid) -> Result<()> {
@@ -306,24 +314,30 @@ impl HostStore {
     }
 
     pub fn set_policy(&self, id: Uuid, policy: AiPolicy) -> Result<()> {
-        self.change(id, |h| h.ai_policy = policy)
+        self.change(id, |h| {
+            h.ai_policy = policy;
+            Ok(())
+        })
     }
 
     pub fn set_file_policy(&self, id: Uuid, policy: AiPolicy) -> Result<()> {
-        self.change(id, |h| h.ai_file_policy = policy)
+        self.change(id, |h| {
+            h.ai_file_policy = policy;
+            Ok(())
+        })
     }
 
-    fn change(&self, id: Uuid, f: impl FnOnce(&mut Host)) -> Result<()> {
+    pub fn change<T>(&self, id: Uuid, f: impl FnOnce(&mut Host) -> Result<T>) -> Result<T> {
         let mut hosts = self.hosts.lock().unwrap();
         let mut next = hosts.clone();
         let host = next
             .iter_mut()
             .find(|h| h.id == id)
             .ok_or_else(|| AppError::NotFound(id.to_string()))?;
-        f(host);
+        let out = f(host)?;
         self.save(&next)?;
         *hosts = next;
-        Ok(())
+        Ok(out)
     }
 }
 

@@ -309,21 +309,30 @@ fn plain_names(field: &str) -> impl Iterator<Item = (String, u16)> + '_ {
         .map(split_host_port)
 }
 
-fn conflicts(known: &[(Record, PublicKey)], rec: &Record) -> bool {
+fn conflicts(known: &[(Record, PublicKey)], rec: &Record, names: &[(String, u16)]) -> bool {
     let Some(key) = rec.key() else {
         return false;
     };
     known.iter().any(|(r, k)| {
         k.key_data() != key.key_data()
             && (plain_names(&rec.hosts).any(|(h, p)| match_kind(&r.hosts, &h, p) == Some(true))
-                || plain_names(&r.hosts).any(|(h, p)| match_kind(&rec.hosts, &h, p) == Some(true)))
+                || plain_names(&r.hosts).any(|(h, p)| match_kind(&rec.hosts, &h, p) == Some(true))
+                || names.iter().any(|(h, p)| {
+                    match_kind(&rec.hosts, h, *p) == Some(true) && match_kind(&r.hosts, h, *p) == Some(true)
+                }))
     })
+}
+
+/// Address and port of every saved host, so two hashed lines for the same
+/// host can still be compared.
+pub fn host_names(hosts: &[crate::model::Host]) -> Vec<(String, u16)> {
+    hosts.iter().map(|h| (h.hostname.clone(), h.port)).collect()
 }
 
 /// Lines of `incoming` that are host entries not yet present in `existing`.
 /// `@cert-authority` and `@revoked` lines are skipped: the Known hosts screen
 /// cannot show them, so importing them would change trust invisibly.
-fn import_lines<'a>(existing: &[u8], incoming: &'a [u8]) -> (Vec<&'a [u8]>, usize) {
+fn import_lines<'a>(existing: &[u8], incoming: &'a [u8], names: &[(String, u16)]) -> (Vec<&'a [u8]>, usize) {
     let mut seen: HashSet<_> = records(existing).map(|r| r.identity()).collect();
     let known: Vec<(Record, PublicKey)> = records(existing)
         .filter(|r| r.marker.is_none())
@@ -338,7 +347,7 @@ fn import_lines<'a>(existing: &[u8], incoming: &'a [u8]) -> (Vec<&'a [u8]>, usiz
         if rec.hosts.split(',').any(is_wild) || rec.entry().is_none() || !seen.insert(rec.identity()) {
             continue;
         }
-        if conflicts(&known, &rec) {
+        if conflicts(&known, &rec, names) {
             conflicting += 1;
             continue;
         }
@@ -564,8 +573,8 @@ impl Store {
 
     /// Appends host entries from another known_hosts file that are not present
     /// yet and returns how many were added (each one is a new row on the screen).
-    pub fn import(&mut self, incoming: &[u8], stamp: &str) -> u32 {
-        let (new_lines, conflicting) = import_lines(&self.content, incoming);
+    pub fn import(&mut self, incoming: &[u8], stamp: &str, names: &[(String, u16)]) -> u32 {
+        let (new_lines, conflicting) = import_lines(&self.content, incoming, names);
         warn_conflicts(conflicting);
         if new_lines.is_empty() {
             return 0;
@@ -657,9 +666,9 @@ pub fn export_content() -> Result<Vec<u8>> {
     Ok(load()?.content().to_vec())
 }
 
-pub fn import_content(incoming: &[u8]) -> Result<u32> {
+pub fn import_content(incoming: &[u8], names: &[(String, u16)]) -> Result<u32> {
     let stamp = now_stamp();
-    update(|s| Ok(s.import(incoming, &stamp)))
+    update(|s| Ok(s.import(incoming, &stamp, names)))
 }
 
 #[tauri::command]
@@ -683,22 +692,24 @@ pub async fn known_hosts_forget(host: String, port: u16) -> Result<u32> {
 }
 
 #[tauri::command]
-pub async fn known_hosts_import(path: String) -> Result<u32> {
+pub async fn known_hosts_import(state: tauri::State<'_, crate::state::AppState>, path: String) -> Result<u32> {
+    let names = host_names(&state.services.hosts.list());
     blocking(move || {
         let incoming = std::fs::read(&path)
             .map_err(|e| AppError::Other(format!("Could not read {path}: {e}")))?;
-        import_content(&incoming)
+        import_content(&incoming, &names)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn known_hosts_export(path: String) -> Result<u32> {
+pub async fn known_hosts_export(state: tauri::State<'_, crate::state::AppState>, path: String) -> Result<u32> {
+    let names = host_names(&state.services.hosts.list());
     blocking(move || {
         let store = load()?;
         let target = PathBuf::from(&path);
         let existing = read(&target)?;
-        let (new_lines, conflicting) = import_lines(&existing, store.content());
+        let (new_lines, conflicting) = import_lines(&existing, store.content(), &names);
         warn_conflicts(conflicting);
         if new_lines.is_empty() {
             return Ok(0);
@@ -785,7 +796,7 @@ mod tests {
             "* ssh-ed25519 {ED_A}\nfoo,*.bar ssh-ed25519 {ED_A}\n!x,y ssh-ed25519 {ED_B}\nreal.host ssh-ed25519 {ED_B}\n"
         )
         .into_bytes();
-        let (lines, _) = import_lines(b"", &incoming);
+        let (lines, _) = import_lines(b"", &incoming, &[]);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].starts_with(b"real.host "));
     }
@@ -799,7 +810,7 @@ mod tests {
             "a.host ssh-ed25519 {ED_B}\nother,b.host ssh-ed25519 {ED_B}\n[b.host]:2222 ssh-ed25519 {ED_B}\nexample.com ssh-ed25519 {ED_A}\nnew.host ssh-ed25519 {ED_B}\na.host ssh-ed25519 {ED_A}\n"
         )
         .into_bytes();
-        let (lines, skipped) = import_lines(&existing, &incoming);
+        let (lines, skipped) = import_lines(&existing, &incoming, &[]);
         assert_eq!(skipped, 3);
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with(b"other,b.host "));
@@ -807,10 +818,13 @@ mod tests {
 
         let plain = format!("example.com ssh-ed25519 {ED_A}\n").into_bytes();
         let hashed = format!("{HASHED} ssh-ed25519 {ED_B}\n").into_bytes();
-        assert_eq!(import_lines(&plain, &hashed), (Vec::new(), 1));
+        assert_eq!(import_lines(&plain, &hashed, &[]), (Vec::new(), 1));
+        let hashed_old = format!("{HASHED} ssh-ed25519 {ED_A}\n").into_bytes();
+        assert_eq!(import_lines(&hashed, &hashed_old, &[]).0.len(), 1, "two hashed lines cannot be compared without a name");
+        assert_eq!(import_lines(&hashed, &hashed_old, &[("example.com".into(), 22)]), (Vec::new(), 1));
 
         let mut store = Store::from_content(existing, "t0");
-        assert_eq!(store.import(&incoming, "t1"), 2);
+        assert_eq!(store.import(&incoming, "t1", &[]), 2);
         assert!(matches!(store.verify("a.host", 22, &key(ED_B)), Verdict::Changed(_)));
         assert_eq!(store.verify("new.host", 22, &key(ED_B)), Verdict::Trusted);
     }
@@ -1003,8 +1017,8 @@ mod tests {
         let other = format!(
             "# other\n[new.host]:2200 ssh-ed25519 {ED_B}\nfresh ssh-ed25519 {ED_C}\nfresh ssh-ed25519 {ED_C}\nbroken ssh-ed25519 !!!\n@revoked * ssh-ed25519 {ED_A}\n@cert-authority *.x ssh-ed25519 {ED_A}\n"
         );
-        assert_eq!(store.import(other.as_bytes(), "t3"), 1);
-        assert_eq!(store.import(other.as_bytes(), "t4"), 0);
+        assert_eq!(store.import(other.as_bytes(), "t3", &[]), 1);
+        assert_eq!(store.import(other.as_bytes(), "t4", &[]), 0);
         let content = String::from_utf8(store.content().to_vec()).unwrap();
         assert!(!content.contains("@revoked"));
         assert_eq!(content.matches("@cert-authority").count(), 1);

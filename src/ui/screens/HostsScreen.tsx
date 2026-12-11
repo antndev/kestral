@@ -265,7 +265,7 @@ export function HostsScreen(p: {
       return;
     }
     setQuickErr("");
-    if (hosts.some((h) => sameTarget(h, target.value))) setQuery("");
+    if (hosts.some((h) => sameTarget({ ...h, username: userOf(h) }, target.value))) setQuery("");
     else filterRef.current?.select();
     p.onQuickConnect({ ...target.value, identity: "" });
   }

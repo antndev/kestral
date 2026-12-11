@@ -180,7 +180,7 @@ export function SplitView({ list, children, detailLabel, top }: { list: ReactNod
   useEffect(() => {
     const inside = (t: EventTarget | null) => t instanceof Node && !!detail.current?.contains(t);
     const click = (e: MouseEvent) => {
-      if (leaveFn && !inside(e.target) && !(e.target instanceof Element && e.target.closest('[role="menu"], [data-anim="overlay"]'))) void leave();
+      if (leaveFn && !inside(e.target) && !(e.target instanceof Element && e.target.closest('[role="menu"], [data-anim="overlay"], [data-no-leave]'))) void leave();
     };
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !leaveFn || !(inside(e.target) || e.target === document.body)) return;

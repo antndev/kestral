@@ -159,6 +159,14 @@ fn special(e: &FileEntry) -> bool {
     e.permissions.is_some_and(|m| russh_sftp::protocol::FileType::from(m).is_other())
 }
 
+fn case_clash(entries: &[FileEntry]) -> Option<&FileEntry> {
+    if !cfg!(any(windows, target_os = "macos")) {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::new();
+    entries.iter().find(|e| !seen.insert(e.name.to_lowercase()))
+}
+
 fn part_name(name: &str) -> String {
     format!(".{}.{}.part", &name[..name.floor_char_boundary(64)], uuid::Uuid::new_v4().simple())
 }
@@ -342,6 +350,12 @@ fn download_dir<'a>(
             .await
             .map_err(|e| ferr("create local dir", e))?;
         let entries = list(sftp, &remote).await?;
+        if let Some(e) = case_clash(&entries) {
+            return Err(AppError::Other(format!(
+                "{} has a twin that differs only in upper and lower case. This computer cannot keep both, so nothing more was downloaded.",
+                e.path
+            )));
+        }
         let mut total = 0u64;
         for e in entries {
             if !is_safe_component(&e.name) || special(&e) || (e.is_symlink && !links_to_file(sftp, &e.path).await) {
@@ -502,6 +516,14 @@ impl SftpHandle {
     pub async fn list(&self, path: &str) -> Result<Vec<FileEntry>> {
         list(&self.sftp, path).await
     }
+    pub async fn resolve(&self, path: &str) -> Option<String> {
+        if let Ok(real) = self.sftp.canonicalize(path).await {
+            return Some(real);
+        }
+        let (dir, name) = path.trim_end_matches('/').rsplit_once('/')?;
+        let real = self.sftp.canonicalize(if dir.is_empty() { "/" } else { dir }).await.ok()?;
+        Some(format!("{}/{name}", real.trim_end_matches('/')))
+    }
     pub async fn home(&self) -> Result<String> {
         self.sftp
             .canonicalize(".")
@@ -661,7 +683,24 @@ impl Transfers {
 
 #[cfg(test)]
 mod tests {
-    use super::{special, windows_safe, FileEntry};
+    use super::{case_clash, special, windows_safe, FileEntry};
+
+    #[test]
+    fn names_that_differ_only_in_case_clash_on_windows_and_macos() {
+        let entry = |name: &str| FileEntry {
+            name: name.into(),
+            path: format!("/d/{name}"),
+            is_dir: false,
+            is_symlink: false,
+            size: 0,
+            mtime: None,
+            permissions: None,
+            hidden: false,
+        };
+        let twins = [entry("xt_CONNMARK.h"), entry("other.h"), entry("xt_connmark.h")];
+        assert_eq!(case_clash(&twins).map(|e| e.name.as_str()), cfg!(any(windows, target_os = "macos")).then_some("xt_connmark.h"));
+        assert!(case_clash(&[entry("a"), entry("b")]).is_none());
+    }
 
     #[test]
     fn only_sockets_devices_and_pipes_are_left_out_of_a_folder_transfer() {

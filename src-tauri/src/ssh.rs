@@ -481,7 +481,13 @@ impl SshManager {
             host: host.hostname.clone(),
             port: host.port,
             check: check.clone(),
-            agent: AgentContext::build(host, vault, self.audit.clone()),
+            agent: AgentContext::build(host, vault, self.audit.clone(), {
+                let (hosts, vault, id) = (self.hosts.clone(), vault.clone(), host.id);
+                Box::new(move |key: &str| {
+                    hosts.get(id).is_ok_and(|h| h.forward_agent && h.agent_keys.iter().any(|k| k == key))
+                        && vault.list_secrets().is_ok_and(|s| s.iter().any(|m| m.id == key))
+                })
+            }),
             _via: via.clone(),
             forwarded,
         };
@@ -584,10 +590,15 @@ impl SshManager {
             _ => "your SSH agent".to_string(),
         };
         on_stage("authenticating", &label);
-        let (result, summary) = match password {
-            Some(pw) => self.authenticate_password(&mut session, &user, pw).await?,
-            None => self.authenticate(&mut session, &user, &auth, vault).await?,
+        let login = async {
+            match password {
+                Some(pw) => self.authenticate_password(&mut session, &user, pw).await,
+                None => self.authenticate(&mut session, &user, &auth, vault).await,
+            }
         };
+        let (result, summary) = tokio::time::timeout(std::time::Duration::from_secs(120), login)
+            .await
+            .map_err(|_| AppError::Ssh("Signing in took longer than 2 minutes. Check the network and any prompt from your SSH agent, then try again.".into()))??;
         if let client::AuthResult::Failure { remaining_methods, .. } = &result {
             let names: Vec<&str> = remaining_methods.iter().map(<&str>::from).filter(|m| *m != "none").collect();
             let message = if names.is_empty() { "Permission denied".to_string() } else { format!("Permission denied ({})", names.join(",")) };

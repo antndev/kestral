@@ -29,18 +29,26 @@ export async function linkProxyJumps(created: { host: Host; config: SshConfigHos
   const pending = created.filter((c) => c.config.proxy_jump);
   if (pending.length === 0) return [];
   const all = await api.hostList();
+  const imported = new Set(created.map((c) => c.host.id));
   const problems: string[] = [];
   for (const c of pending) {
-    const target = jumpTarget(c.config.proxy_jump!, all.filter((h) => h.id !== c.host.id));
-    if (!target) {
-      problems.push(`${c.host.name}: jump host ${c.config.proxy_jump} is not one of your hosts, so it connects directly`);
+    const hops = c.config.proxy_jump!.split(",");
+    const ids = hops.map((j) => jumpTarget(j, all.filter((h) => h.id !== c.host.id)));
+    const missing = hops.filter((_, i) => !ids[i]);
+    if (missing.length) {
+      problems.push(`${c.host.name}: jump host ${missing.join(", ")} is not one of your hosts, so it connects directly`);
       continue;
     }
-    const fresh = all.find((h) => h.id === c.host.id) ?? c.host;
-    try {
-      await api.hostUpdate({ ...fresh, jump_host_id: target });
-    } catch (e) {
-      problems.push(`${c.host.name}: ${String((e as { message?: string })?.message ?? e)}`);
+    const links: [string, string][] = [[c.host.id, ids[ids.length - 1]!], ...ids.slice(1).map((id, i): [string, string] => [id!, ids[i]!])];
+    for (const [id, jump] of links) {
+      const fresh = all.find((h) => h.id === id);
+      if (!fresh || id === jump || (id !== c.host.id && (!imported.has(id) || fresh.jump_host_id))) continue;
+      try {
+        await api.hostUpdate({ ...fresh, jump_host_id: jump });
+        fresh.jump_host_id = jump;
+      } catch (e) {
+        problems.push(`${fresh.name}: ${String((e as { message?: string })?.message ?? e)}`);
+      }
     }
   }
   return problems;

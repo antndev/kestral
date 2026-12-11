@@ -34,18 +34,21 @@ struct ExposedKey {
     key: PrivateKey,
 }
 
+pub type AgentGate = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
 pub struct AgentContext {
     keys: Vec<ExposedKey>,
     audit: Arc<AuditLog>,
     host_id: String,
     host_name: String,
+    allowed: AgentGate,
 }
 
 impl AgentContext {
     /// Load the vault keys a host exposes to the agent. Returns None when the
     /// host has forwarding off, selects no keys, or none of them could be
     /// decoded, so callers can simply not serve an agent in that case.
-    pub fn build(host: &Host, vault: &Arc<Vault>, audit: Arc<AuditLog>) -> Option<Arc<Self>> {
+    pub fn build(host: &Host, vault: &Arc<Vault>, audit: Arc<AuditLog>, allowed: AgentGate) -> Option<Arc<Self>> {
         if !host.forward_agent || host.agent_keys.is_empty() {
             return None;
         }
@@ -64,6 +67,7 @@ impl AgentContext {
             audit,
             host_id: host.id.to_string(),
             host_name: host.name.clone(),
+            allowed,
         }))
     }
 }
@@ -124,9 +128,10 @@ fn handle(msg: &[u8], ctx: &AgentContext) -> Vec<u8> {
 }
 
 fn identities(ctx: &AgentContext) -> Vec<u8> {
+    let keys: Vec<&ExposedKey> = ctx.keys.iter().filter(|k| (ctx.allowed)(&k.id)).collect();
     let mut out = vec![SSH_AGENT_IDENTITIES_ANSWER];
-    put_u32(&mut out, ctx.keys.len() as u32);
-    for k in &ctx.keys {
+    put_u32(&mut out, keys.len() as u32);
+    for k in keys {
         put_string(&mut out, &k.blob);
         put_string(&mut out, k.id.as_bytes());
     }
@@ -138,7 +143,7 @@ fn sign(body: &[u8], ctx: &AgentContext) -> Option<Vec<u8>> {
     let key_blob = take_string(&mut rest)?;
     let data = take_string(&mut rest)?;
     let flags = if rest.len() >= 4 { u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) } else { 0 };
-    let key = ctx.keys.iter().find(|k| k.blob == key_blob)?;
+    let key = ctx.keys.iter().find(|k| k.blob == key_blob && (ctx.allowed)(&k.id))?;
     let signed = match key.key.key_data().rsa() {
         Some(rsa) => {
             let hash = if flags & SSH_AGENT_RSA_SHA2_512 != 0 {
@@ -267,7 +272,7 @@ mod tests {
             options: Default::default(),
             ai_changed: false,
         };
-        let ctx = AgentContext::build(&host, &vault, audit).expect("agent context");
+        let ctx = AgentContext::build(&host, &vault, audit.clone(), Box::new(|_| true)).expect("agent context");
 
         let key = decode_secret_key(&pem, None).unwrap();
         let blob = key.public_key().to_bytes().unwrap();
@@ -304,6 +309,10 @@ mod tests {
             handle(&framed(SSH_AGENTC_SIGN_REQUEST, &bad), &ctx),
             vec![SSH_AGENT_FAILURE]
         );
+
+        let revoked = AgentContext::build(&host, &vault, audit, Box::new(|_| false)).expect("agent context");
+        assert_eq!(handle(&framed(SSH_AGENTC_REQUEST_IDENTITIES, &[]), &revoked)[1..5], [0, 0, 0, 0]);
+        assert_eq!(handle(&framed(SSH_AGENTC_SIGN_REQUEST, &body), &revoked), vec![SSH_AGENT_FAILURE]);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

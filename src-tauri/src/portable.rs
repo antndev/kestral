@@ -254,7 +254,7 @@ fn import_hosts(services: &Services, bundle: &Bundle, report: &mut ImportReport)
     report.hosts_skipped = skipped + hosts_dropped;
     report.forwards_added = forwards;
     if !bundle.known_hosts.is_empty() {
-        crate::known_hosts::import_content(bundle.known_hosts.as_bytes())?;
+        crate::known_hosts::import_content(bundle.known_hosts.as_bytes(), &crate::known_hosts::host_names(&services.hosts.list()))?;
     }
     Ok(())
 }

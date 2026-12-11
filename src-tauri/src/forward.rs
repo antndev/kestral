@@ -540,7 +540,11 @@ fn spawn_remote(
 async fn shutdown(a: Active) {
     a.task.abort();
     let _ = a.task.await;
-    let _ = a.session.disconnect(russh::Disconnect::ByApplication, "", "").await;
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        a.session.disconnect(russh::Disconnect::ByApplication, "", ""),
+    )
+    .await;
 }
 
 #[derive(Serialize, Clone)]

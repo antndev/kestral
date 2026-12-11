@@ -442,12 +442,12 @@ impl Vault {
         self.state.lock().unwrap().is_some()
     }
 
-    pub fn exists(&self) -> bool {
-        self.path.exists()
+    pub fn exists(&self) -> Result<bool> {
+        Ok(self.path.try_exists()?)
     }
 
     pub fn create(&self, master: &str) -> Result<()> {
-        if self.exists() {
+        if self.exists()? {
             return Err(AppError::VaultExists);
         }
         let mut salt = [0u8; 16];
@@ -465,7 +465,7 @@ impl Vault {
     }
 
     pub fn unlock(&self, master: &str) -> Result<()> {
-        if !self.exists() {
+        if !self.exists()? {
             return Err(AppError::VaultMissing);
         }
         let (key, salt, data, outdated) = Vault::decrypt_file(&self.path, master)?;

@@ -217,7 +217,7 @@ impl Parser {
                 };
                 let proxy_jump = lookup("proxyjump")
                     .filter(|j| !j.is_empty() && !j.eq_ignore_ascii_case("none"))
-                    .and_then(|j| j.split(',').next().map(|s| s.trim().to_string()))
+                    .map(|j| j.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(","))
                     .filter(|j| !j.is_empty());
                 SshConfigHost {
                     alias,

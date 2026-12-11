@@ -42,24 +42,22 @@ impl SettingsStore {
         }
     }
 
-    fn persist(&self) {
-        if let Ok(s) = self.inner.lock() {
-            if let Ok(bytes) = serde_json::to_vec_pretty(&*s) {
-                let _ = std::fs::write(&self.path, bytes);
-            }
-        }
+    fn persist(&self, s: &AppSettings) -> crate::error::Result<()> {
+        let bytes = serde_json::to_vec_pretty(s).map_err(|e| crate::error::AppError::Other(e.to_string()))?;
+        Ok(crate::util::atomic_write(&self.path, &bytes)?)
     }
 
     pub fn get(&self) -> AppSettings {
         self.inner.lock().unwrap().clone()
     }
 
-    pub fn set_minimize_to_tray(&self, enabled: bool) {
+    pub fn set_minimize_to_tray(&self, enabled: bool) -> crate::error::Result<()> {
+        let mut s = self.inner.lock().unwrap();
+        let next = AppSettings { minimize_to_tray: enabled, ..s.clone() };
+        self.persist(&next)?;
+        *s = next;
         self.minimize_to_tray.store(enabled, Ordering::SeqCst);
-        if let Ok(mut s) = self.inner.lock() {
-            s.minimize_to_tray = enabled;
-        }
-        self.persist();
+        Ok(())
     }
 }
 

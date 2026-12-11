@@ -359,8 +359,12 @@ impl PolicyEngine {
     /// already blocks) cannot slip a protected path past it.
     pub fn mentions_protected(&self, text: &str) -> bool {
         let normalized = collapse_slashes(text).to_lowercase();
+        let words: Vec<&str> = text
+            .split(|c: char| c.is_whitespace() || "'\";|&<>()`".contains(c))
+            .filter(|w| !w.is_empty())
+            .collect();
         let inner = self.inner.lock().unwrap();
-        inner
+        let named = inner
             .protected
             .iter()
             .map(|p| {
@@ -369,7 +373,13 @@ impl PolicyEngine {
             })
             .filter(|p| !p.is_empty())
             .flat_map(with_companions)
-            .any(|p| normalized.contains(&collapse_slashes(p).to_lowercase()))
+            .any(|p| normalized.contains(&collapse_slashes(p).to_lowercase()));
+        named
+            || inner
+                .protected
+                .iter()
+                .flat_map(|p| with_companions(p))
+                .any(|pat| words.iter().any(|w| path_matches(w, pat)))
     }
 
     fn persist_state(&self, inner: &Inner) {
@@ -540,7 +550,11 @@ mod tests {
         assert!(p.mentions_protected("echo k >> ~/.ssh//authorized_keys"));
         assert!(p.mentions_protected("tee ~/.ssh/./authorized_keys"));
         assert!(p.mentions_protected(r"type C:\Users\x\.ssh\authorized_keys"));
+        assert!(p.mentions_protected("echo KEY >> ~/.ssh/d/../authorized_keys"));
+        assert!(p.mentions_protected(r"Add-Content C:\Users\x\.ssh.\authorized_keys KEY"));
+        assert!(p.mentions_protected(r"Add-Content C:\Users\x\.ssh\AUTHOR~1 KEY"));
         assert!(!p.mentions_protected("echo hello world"));
+        assert!(!p.mentions_protected("cat authorized_keys.bak"));
     }
 
     #[test]
