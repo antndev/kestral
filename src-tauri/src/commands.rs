@@ -1176,14 +1176,6 @@ pub async fn settings_set_minimize_to_tray(
 }
 
 #[tauri::command]
-pub async fn settings_set_onboarded(
-    settings: State<'_, Arc<crate::settings::SettingsStore>>,
-) -> Result<()> {
-    settings.set_onboarded();
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn snippet_folder_list(state: State<'_, AppState>) -> Result<Vec<String>> {
     let s = &state.services;
     s.collections.list(s.snippets.folders())

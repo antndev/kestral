@@ -3,7 +3,6 @@ import {
   FormEvent,
   KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
-  RefObject,
   Suspense,
   lazy,
   useCallback,
@@ -20,15 +19,13 @@ import * as api from "../../api";
 import type { Host, Snippet } from "../../api";
 import { usePrefs } from "../../lib/prefs";
 import { IS_MAC, KEYS, MONO, errText, termFontStack } from "../mock";
-import { ChevronIcon, PlayIcon, PlusIcon, SnippetIcon, TrashIcon } from "../icons";
+import { ChevronIcon, CloseIcon, PlusIcon, SnippetIcon, TrashIcon } from "../icons";
 import { ItemMenu, MoreButton, useMenu, type MenuEntry, type MenuState } from "../Menu";
-import { CommandPreview, ConfirmDialog, Overlay, VisibleLine, useModalLayer } from "../overlays/Dialogs";
+import { CommandPreview, ConfirmDialog, Modal, VisibleLine } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
 import { Select } from "../Select";
 import {
   AddButton,
-  Block,
-  Blocks,
   DetailHead,
   EditFooter,
   EmptyState,
@@ -39,9 +36,12 @@ import {
   ListItem,
   ScreenHeader,
   SplitView,
+  Actions,
   arrowNav,
-  chip as hostChip,
+  dangerBtn,
   errLine,
+  field,
+  fieldLabel,
   tabular,
   muted as quiet,
   oneLine,
@@ -59,16 +59,9 @@ const LiveTerminalOutput = lazy(() =>
   import("../../TerminalOutput").then((m) => ({ default: m.LiveTerminalOutput })),
 );
 
-const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
-const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
 const h3: CSSProperties = { margin: "0 0 6px", fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
-const btnDanger: CSSProperties = { ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
 const muted: CSSProperties = { fontSize: 12, color: "var(--text-2)" };
 const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, height: 24, padding: "0 4px 0 10px", borderRadius: 12, background: "var(--bg-raised)", fontSize: 12, boxSizing: "border-box" };
-
-function off(style: CSSProperties, disabled: boolean): CSSProperties {
-  return disabled ? { ...style, opacity: 0.5, cursor: "default" } : style;
-}
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -1017,7 +1010,7 @@ export function SnippetsScreen({
           {failed ? (
             <EmptyState>
               <p role="alert" style={errLine}>Could not load snippets: {loadErr}</p>
-              <button type="button" onClick={() => void retryLoad()} disabled={retrying} style={off(smallBtn, retrying)}>
+              <button type="button" onClick={() => void retryLoad()} disabled={retrying} style={smallBtn}>
                 <Stable text={retrying ? "Retrying…" : "Try again"} alts={["Try again", "Retrying…"]} />
               </button>
             </EmptyState>
@@ -1119,7 +1112,7 @@ export function SnippetsScreen({
                         onClick={() => begin("paste")}
                         disabled={!!plan.pasteBlocked}
                         title={plan.pasteBlocked || (pasteTo?.name ? `Paste into ${pasteTo.name}` : undefined)}
-                        style={{ ...off(pageBtn, !!plan.pasteBlocked), flex: "none" }}
+                        style={{ ...pageBtn, flex: "none" }}
                       >
                         Paste to terminal
                       </button>
@@ -1194,7 +1187,7 @@ export function SnippetsScreen({
                             onClick={() => edit({ target_host_ids: selected.target_host_ids.filter((t) => t !== h.id) })}
                             style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, padding: 0, border: 0, borderRadius: 9, background: "transparent", color: "var(--text-2)", cursor: "pointer" }}
                           >
-                            <ChipCloseIcon />
+                            <CloseIcon size={10} sw={2} />
                           </button>
                         </span>
                       ))}
@@ -1220,7 +1213,7 @@ export function SnippetsScreen({
                   <EditFooter
                     left={
                       fresh ? undefined : (
-                        <button type="button" onClick={() => setConfirmDelete(selected)} style={btnDanger}>
+                        <button type="button" onClick={() => setConfirmDelete(selected)} style={dangerBtn}>
                           <TrashIcon />
                           Delete
                         </button>
@@ -1229,42 +1222,35 @@ export function SnippetsScreen({
                     status={!fresh && <SaveIndicator status={saveStatus} selId={selId} otherLabel={labelOf(saveStatus.id)} onRetry={() => void flush()} />}
                   >
                     {fresh && (
-                      <button type="button" onClick={() => discardDraft(selected)} disabled={creating} style={{ ...off(pageBtn, creating), flex: "none" }}>
+                      <button type="button" onClick={() => discardDraft(selected)} disabled={creating} style={{ ...pageBtn, flex: "none" }}>
                         Cancel
                       </button>
                     )}
-                    <button type="button" onClick={finishEdit} disabled={creating} style={{ ...off(primaryBtn, creating), flex: "none" }}>
+                    <button type="button" onClick={finishEdit} disabled={creating} style={{ ...primaryBtn, flex: "none" }}>
                       {fresh ? "Save" : "Done"}
                     </button>
                   </EditFooter>
                 </>
               ) : (
                 <>
-                  <Block title="Command">
-                    <CommandView value={selected.script} />
-                  </Block>
+                  <CommandView value={selected.script} />
 
-                  <Blocks>
-                    {plan.vars.length > 0 && (
-                      <Block title="Variables">
-                        <Facts rows={plan.vars.map((v) => varFact(v, prefs.vars[v]))} />
-                      </Block>
-                    )}
-                    <Block title="Run on">
-                      {plan.targets.length === 0 ? (
-                        <p style={{ ...quiet, margin: 0 }}>No hosts</p>
-                      ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                            {plan.targets.map((h) => (
-                              <span key={h.id} title={h.name} style={hostChip}>{h.name}</span>
-                            ))}
-                          </div>
-                          {plan.targets.length > 1 && <span style={{ color: "var(--text-2)" }}>{RUN_MODES.find((m) => m.id === runMode)?.label}</span>}
-                        </div>
-                      )}
-                    </Block>
-                  </Blocks>
+                    <Facts
+                      rows={[
+                        ...plan.vars.map((v) => varFact(v, prefs.vars[v])),
+                        [
+                          "Run on",
+                          plan.targets.length === 0 ? (
+                            <span style={quiet}>No hosts</span>
+                          ) : (
+                            <>
+                              {plan.targets.map((h) => h.name).join(", ")}
+                              {plan.targets.length > 1 && <span style={{ color: "var(--text-2)" }}>{` · ${RUN_MODES.find((m) => m.id === runMode)?.label.toLowerCase()}`}</span>}
+                            </>
+                          ),
+                        ],
+                      ]}
+                    />
 
                   {snippetRuns.length > 0 && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -1334,8 +1320,9 @@ export function SnippetsScreen({
         </ConfirmDialog>
       )}
       {confirmDelete && (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Delete snippet"
+          danger
           message={`Delete "${confirmDelete.label.trim() || "Untitled"}"?${busyIds.has(confirmDelete.id) ? " Its running commands are stopped." : ""} This cannot be undone.`}
           onConfirm={() => deleteSnippet(confirmDelete)}
           onClose={() => setConfirmDelete(null)}
@@ -1344,8 +1331,9 @@ export function SnippetsScreen({
       {folderToDelete !== null && (() => {
         const n = snippets.filter((x) => x.folder && sameFolder(x.folder, folderToDelete)).length;
         return (
-          <ConfirmDeleteDialog
+          <ConfirmDialog
             title="Delete folder"
+            danger
             message={n ? `Delete the folder "${folderToDelete}"? ${n === 1 ? "Its snippet moves" : `Its ${n} snippets move`} out of the folder. No snippet is deleted.` : `Delete the empty folder "${folderToDelete}"?`}
             onConfirm={() => removeFolder(folderToDelete)}
             onClose={() => setFolderToDelete(null)}
@@ -1373,9 +1361,10 @@ function ReviewTarget({ review, pasteName }: { review: Review; pasteName: string
   return (
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 12 }}>
       <span style={{ color: "var(--text-2)", marginRight: 2 }}>Runs on</span>
-      {targets.map((h) => (
-        <span key={h.id} style={hostChip}>
+      {targets.map((h, i) => (
+        <span key={h.id}>
           <VisibleLine text={h.name} />
+          {i < targets.length - 1 && ","}
         </span>
       ))}
       {targets.length > 1 && <span style={{ color: "var(--text-2)", marginLeft: 4 }}>{RUN_MODES.find((m) => m.id === mode)?.label}</span>}
@@ -1386,37 +1375,16 @@ function ReviewTarget({ review, pasteName }: { review: Review; pasteName: string
 const NEW_FOLDER = "\u0000new";
 const RUN_KBD = KEYS.enter;
 
-const ChipCloseIcon = () => (
-  <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-    <path d="m4 4 8 8M12 4l-8 8" />
-  </svg>
-);
-
-const StopIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <rect x="3.75" y="3.75" width="8.5" height="8.5" rx="1.5" />
-  </svg>
-);
 
 const MORPH = "180ms var(--ease-out)";
 
 function RunButton({ stop, label, disabled, title, onClick }: { stop: boolean; label: string; disabled: boolean; title?: string; onClick(): void }) {
-  const glyph = (on: boolean, turn: number): CSSProperties => ({ gridArea: "1 / 1", display: "flex", opacity: on ? 1 : 0, transform: on ? "rotate(0deg) scale(1)" : `rotate(${turn}deg) scale(0.4)`, transition: `opacity ${MORPH}, transform ${MORPH}` });
-  const layer = (on: boolean): CSSProperties => ({ gridArea: "1 / 1", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", opacity: on ? 1 : 0, transition: `opacity ${MORPH}` });
+  const layer = (on: boolean): CSSProperties => ({ gridArea: "1 / 1", whiteSpace: "nowrap", opacity: on ? 1 : 0, transition: `opacity ${MORPH}` });
   return (
-    <button type="button" onClick={onClick} disabled={disabled} title={title} style={{ ...off(primaryBtn, disabled), flex: "none", transition: `opacity ${MORPH}, transform 160ms var(--ease-out)` }}>
-      <span aria-hidden="true" style={{ display: "grid", placeItems: "center", width: 12, height: 12 }}>
-        <span style={glyph(!stop, 90)}>
-          <PlayIcon />
-        </span>
-        <span style={glyph(stop, -90)}>
-          <StopIcon />
-        </span>
-      </span>
-      <span style={{ display: "grid", justifyItems: "start" }}>
+    <button type="button" onClick={onClick} disabled={disabled} title={title ?? (stop ? undefined : `${label} (${RUN_KBD})`)} style={{ ...primaryBtn, flex: "none", transition: `opacity ${MORPH}, transform 160ms var(--ease-out)` }}>
+      <span style={{ display: "grid", justifyItems: "center" }}>
         <span aria-hidden={stop ? true : undefined} style={layer(!stop)}>
-          <Stable text={label} alts={RUN_LABELS} align="start" />
-          <kbd style={{ marginLeft: 4, fontFamily: "inherit", fontSize: 11, opacity: 0.85 }}>{RUN_KBD}</kbd>
+          <Stable text={label} alts={RUN_LABELS} />
         </span>
         <span aria-hidden={stop ? undefined : true} style={layer(stop)}>Stop</span>
       </span>
@@ -1458,7 +1426,8 @@ function CommandView({ value }: { value: string }) {
   );
 }
 
-function varFact(name: string, setting: VarSetting | undefined): Fact {
+function varFact(v: string, setting: VarSetting | undefined): Fact {
+  const name = `{${v}}`;
   if (!setting || setting.value === "") return [name, <span style={quiet}>Asked when run</span>];
   if (setting.ask)
     return [
@@ -1621,7 +1590,7 @@ function TargetPicker({ hosts, targets, onAdd }: { hosts: Host[]; targets: strin
         disabled={!!blocked}
         title={blocked || undefined}
         onClick={() => setOpen((o) => !o)}
-        style={off({ display: "inline-flex", alignItems: "center", gap: 4, height: 24, padding: "0 10px", border: "1px dashed var(--line)", borderRadius: 12, background: "transparent", color: "var(--text-2)", fontSize: 12, cursor: "pointer", boxSizing: "border-box" }, !!blocked)}
+        style={{ display: "inline-flex", alignItems: "center", gap: 4, height: 24, padding: "0 10px", border: "1px dashed var(--line)", borderRadius: 12, background: "transparent", color: "var(--text-2)", fontSize: 12, cursor: "pointer", boxSizing: "border-box" }}
       >
         <PlusIcon size={12} sw={1.75} />
         Add host
@@ -1713,22 +1682,22 @@ function RunBlock({ run, latest }: { run: ScriptRun; latest: boolean }) {
   );
 }
 
-function statusChip(r: HostRun): { text: string; color: string; bg: string } {
+function statusChip(r: HostRun): { text: string; color: string } {
   switch (r.status) {
     case "queued":
-      return { text: "Queued", color: "var(--text-2)", bg: "var(--bg-raised)" };
+      return { text: "Queued", color: "var(--text-2)" };
     case "running":
-      return { text: "Running…", color: "var(--warn)", bg: "var(--warn-tint)" };
+      return { text: "Running…", color: "var(--warn)" };
     case "cancelled":
-      return { text: "Skipped", color: "var(--text-2)", bg: "var(--bg-raised)" };
+      return { text: "Skipped", color: "var(--text-2)" };
     case "error":
-      if (r.signal === "cancelled") return { text: "Stopped", color: "var(--text-2)", bg: "var(--bg-raised)" };
-      return { text: r.signal ? `Stopped: ${r.signal}` : "Failed", color: "var(--err)", bg: "var(--err-tint)" };
+      if (r.signal === "cancelled") return { text: "Stopped", color: "var(--text-2)" };
+      return { text: r.signal ? `Stopped: ${r.signal}` : "Failed", color: "var(--err)" };
     default:
-      if (r.exit == null) return { text: "Finished", color: "var(--text-2)", bg: "var(--bg-raised)" };
+      if (r.exit == null) return { text: "Finished", color: "var(--text-2)" };
       return r.exit === 0
-        ? { text: "Exit 0", color: "var(--ok)", bg: "var(--bg-raised)" }
-        : { text: `Exit ${r.exit}`, color: "var(--err)", bg: "var(--err-tint)" };
+        ? { text: "Exit 0", color: "var(--ok)" }
+        : { text: `Exit ${r.exit}`, color: "var(--err)" };
   }
 }
 
@@ -1797,7 +1766,7 @@ function HostResult({ result, defaultOpen }: { result: HostRun; defaultOpen: boo
           <ChevronIcon size={14} />
         </span>
         <span style={{ flex: 1, minWidth: 0, fontWeight: 500, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{result.hostName}</span>
-        <span style={{ display: "inline-flex", alignItems: "center", height: 20, padding: "0 8px", borderRadius: 10, background: chip.bg, color: chip.color, fontSize: 12, fontWeight: 500, whiteSpace: "nowrap" }}>{chip.text}</span>
+        <span style={{ color: chip.color, fontSize: 12, whiteSpace: "nowrap" }}>{chip.text}</span>
       </button>
       {open && (
         <div style={{ borderTop: "1px solid var(--line)" }}>
@@ -1822,30 +1791,6 @@ function HostResult({ result, defaultOpen }: { result: HostRun; defaultOpen: boo
 
 // ---------------------------------------------------------------------------
 // Dialogs
-
-function Modal({ title, onClose, backdropCloses, initialFocus, children }: { title: string; onClose(): void; backdropCloses: boolean; initialFocus?: RefObject<HTMLElement | null>; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const openedAt = useRef(performance.now());
-  const z = useModalLayer(ref, { onEscape: onClose, initialFocus });
-  return (
-    <Overlay z={z} padding="16px" onBackdrop={backdropCloses ? () => performance.now() - openedAt.current > 400 && onClose() : undefined}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} style={{ width: 440, maxWidth: "100%", maxHeight: "100%", overflow: "auto", display: "flex", flexDirection: "column", gap: 14, padding: 24, borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", boxSizing: "border-box", outline: "none" }}>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{title}</h2>
-        {children}
-      </div>
-    </Overlay>
-  );
-}
-
-// Primary action comes first on Windows, last on macOS.
-function DialogButtons({ primary, cancel }: { primary: ReactNode; cancel: ReactNode }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 4 }}>
-      {IS_MAC ? cancel : primary}
-      {IS_MAC ? primary : cancel}
-    </div>
-  );
-}
 
 function FolderDialog({
   title,
@@ -1880,7 +1825,7 @@ function FolderDialog({
     }
   };
   return (
-    <Modal title={title} onClose={() => !busy && onClose()} backdropCloses>
+    <Modal title={title} busy={busy} onClose={onClose}>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div>
           <label htmlFor="sn-new-folder" style={fieldLabel}>Name</label>
@@ -1898,10 +1843,10 @@ function FolderDialog({
           />
           <p role="alert" style={{ margin: "6px 0 0", minHeight: 17, fontSize: 12, color: "var(--err)" }}>{err}</p>
         </div>
-        <DialogButtons
-          primary={<button type="submit" disabled={busy} style={off(primaryBtn, busy)}><Stable text={busy ? "Saving…" : submitLabel} alts={[submitLabel, "Saving…"]} /></button>}
-          cancel={<button type="button" onClick={onClose} disabled={busy} style={off(pageBtn, busy)}>Cancel</button>}
-        />
+        <Actions>
+          <button type="button" onClick={onClose} disabled={busy} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={busy} style={primaryBtn}><Stable text={busy ? "Saving…" : submitLabel} alts={[submitLabel, "Saving…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -1935,7 +1880,7 @@ function VarPromptDialog({
     if (missing.length === 0) onSubmit(final, merged);
   };
   return (
-    <Modal title="Fill in variables" onClose={onClose} backdropCloses>
+    <Modal title="Fill in variables" onClose={onClose}>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {names.map((n, i) => (
           <div key={n}>
@@ -1954,55 +1899,13 @@ function VarPromptDialog({
           <div style={fieldLabel}>Command</div>
           <pre data-selectable style={{ margin: 0, maxHeight: 160, overflow: "auto", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--term-bg)", color: "var(--term-text)", fontFamily: MONO, fontSize: 12, lineHeight: 1.6, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{final}</pre>
         </div>
-        <DialogButtons
-          primary={
-            <button type="submit" disabled={missing.length > 0} title={missing.length > 0 ? "Fill in every variable" : undefined} style={off(primaryBtn, missing.length > 0)}>
-              {mode === "paste" ? "Paste" : runLabel}
-            </button>
-          }
-          cancel={<button type="button" onClick={onClose} style={pageBtn}>Cancel</button>}
-        />
-      </form>
-    </Modal>
-  );
-}
-
-function ConfirmDeleteDialog({ title, message, onConfirm, onClose }: { title: string; message: string; onConfirm(): Promise<void>; onClose(): void }) {
-  const cancelRef = useRef<HTMLButtonElement | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const confirm = async () => {
-    setBusy(true);
-    setErr("");
-    try {
-      await onConfirm();
-      if (alive.current) onClose();
-    } catch (e) {
-      if (alive.current) {
-        setErr(errText(e));
-        setBusy(false);
-      }
-    }
-  };
-  return (
-    <Modal title={title} onClose={() => !busy && onClose()} backdropCloses={false} initialFocus={cancelRef}>
-      <p style={{ margin: 0, lineHeight: 1.5 }}>{message}</p>
-      <p role="alert" style={{ margin: 0, minHeight: 17, fontSize: 12, color: "var(--err)" }}>{err}</p>
-      <DialogButtons
-        primary={
-          <button type="button" onClick={confirm} disabled={busy} style={off(btnDanger, busy)}>
-            <Stable text={busy ? "Deleting…" : "Delete"} alts={["Delete", "Deleting…"]} />
+        <Actions>
+          <button type="button" onClick={onClose} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={missing.length > 0} title={missing.length > 0 ? "Fill in every variable" : undefined} style={primaryBtn}>
+            {mode === "paste" ? "Paste" : runLabel}
           </button>
-        }
-        cancel={<button ref={cancelRef} type="button" onClick={onClose} disabled={busy} style={off(pageBtn, busy)}>Cancel</button>}
-      />
+        </Actions>
+      </form>
     </Modal>
   );
 }

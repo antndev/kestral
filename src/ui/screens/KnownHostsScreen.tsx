@@ -1,21 +1,14 @@
-import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { writeText as clipWrite } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "../../api";
 import type { Host, HostKeyChanged, KnownHostEntry } from "../../api";
 import { IS_MAC, MONO, errText } from "../mock";
-import { CheckIcon, ShieldIcon, WarningIcon } from "../icons";
-import { Overlay, useModalLayer } from "../overlays/Dialogs";
+import { CheckIcon, CopyIcon, ShieldIcon, WarningIcon } from "../icons";
+import { ConfirmDialog } from "../overlays/Dialogs";
 import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import { Stable } from "../Stable";
-import { Block, DetailHead, EmptyState, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, arrowNav, chip, errLine, oneLine, pageBtn, primaryBtn, smallBtn, useNotice } from "../kit";
-
-
-const dangerOutlineBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
-
-function disabledLook(disabled: boolean): CSSProperties {
-  return disabled ? { opacity: 0.55, cursor: "default" } : {};
-}
+import { DetailHead, EmptyState, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, StatusDot, StatusText, arrowNav, dangerBtn, errLine, oneLine, pageBtn, primaryBtn, smallBtn, smallPrimaryBtn, useAlive, useNotice } from "../kit";
 
 async function sshPath(file?: string): Promise<string | undefined> {
   try {
@@ -164,14 +157,7 @@ export function KnownHostsScreen(p: {
   onReviewChanged(c: HostKeyChanged): void;
   onDismissChanged(c: HostKeyChanged): void;
 }) {
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
+  const alive = useAlive();
   const [entries, setEntries] = useState<KnownHostEntry[] | null>(null);
   const [loadErr, setLoadErr] = useState("");
   const [loading, setLoading] = useState(false);
@@ -443,10 +429,6 @@ export function KnownHostsScreen(p: {
     }
   }
 
-  const lastNotice = useRef(notice);
-  if (notice) lastNotice.current = notice;
-  const shownNotice = notice ?? lastNotice.current;
-  const removeBtn: CSSProperties = { ...pageBtn, color: "var(--err)" };
 
   function single(e: KnownHostEntry) {
     const d = describe(e);
@@ -459,14 +441,14 @@ export function KnownHostsScreen(p: {
           actions={
             <>
               <button type="button" onClick={() => copyFingerprint(e)} style={primaryBtn}>
+                {isCopied ? <CheckIcon size={14} /> : <CopyIcon />}
                 <Stable text={isCopied ? "Copied" : "Copy fingerprint"} alts={["Copy fingerprint", "Copied"]} />
               </button>
-              <button type="button" onClick={() => setConfirm([e])} style={removeBtn}>Remove…</button>
+              <button type="button" onClick={() => setConfirm([e])} style={dangerBtn}>Remove…</button>
             </>
           }
         />
-        <Block title="Key">
-          <Facts
+        <Facts
             rows={[
               ["Address", e.hashed && !d.matched ? <span style={{ color: "var(--text-3)" }} title="OpenSSH stored this name hashed, so it cannot be shown.">Hashed</span> : d.addresses.join(", ") || d.title],
               ["Key type", keyTypeLabel(e.key_type)],
@@ -477,24 +459,15 @@ export function KnownHostsScreen(p: {
                   onClick={() => copyFingerprint(e)}
                   title={isCopied ? "Copied" : `${e.fingerprint}\nClick to copy`}
                   aria-label={isCopied ? "Fingerprint copied" : "Copy fingerprint"}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: 0, border: 0, background: "transparent", fontFamily: MONO, fontSize: 12, color: isCopied ? "var(--ok)" : "var(--text)", cursor: "copy" }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: 0, border: 0, background: "transparent", fontFamily: MONO, fontSize: 12, color: isCopied ? "var(--ok)" : "var(--text-2)", cursor: "copy" }}
                 >
+                  <span aria-hidden="true" style={{ display: "flex", flex: "none", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon /></span>
                   <span style={oneLine}>{e.fingerprint}</span>
-                  <span aria-hidden="true" style={{ display: "flex", flex: "none", width: 12, visibility: isCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
                 </button>,
               ],
+              ["Used by", d.matched ? d.matched.map((h) => h.name).join(", ") : <span style={{ color: "var(--text-3)" }}>No saved host</span>],
             ]}
           />
-        </Block>
-        <Block title="Used by">
-          {d.matched ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {d.matched.map((h) => <span key={h.id} style={chip} title={hostLabel(h.hostname, h.port)}>{h.name}</span>)}
-            </div>
-          ) : (
-            <p style={{ margin: 0, color: "var(--text-3)" }}>Not used by any saved host</p>
-          )}
-        </Block>
       </>
     );
   }
@@ -512,7 +485,7 @@ export function KnownHostsScreen(p: {
             <p style={{ flex: "1 1 320px", margin: 0, overflowWrap: "anywhere" }}>
               The host key of <strong>{name}</strong> {changedWhen(Math.max(...group.map((c) => c.at ?? 0)) || undefined)}. Check it before you connect again.
             </p>
-            <button type="button" onClick={() => p.onReviewChanged(group[group.length - 1])} style={{ display: "flex", alignItems: "center", height: 28, padding: "0 12px", border: 0, borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontSize: 12, fontWeight: 500, cursor: "pointer" }}>Review</button>
+            <button type="button" onClick={() => p.onReviewChanged(group[group.length - 1])} style={{ ...smallPrimaryBtn, padding: "0 12px" }}>Review</button>
             <button type="button" onClick={() => group.forEach((c) => p.onDismissChanged(c))} style={{ height: 28, padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text-2)", fontSize: 12, cursor: "pointer" }}>Dismiss</button>
           </div>
         );
@@ -521,7 +494,7 @@ export function KnownHostsScreen(p: {
       {loadErr && entries === null ? (
         <EmptyState>
           <span style={{ color: "var(--err)", fontSize: 12 }}>Could not read the known hosts: {loadErr}</span>
-          <button type="button" onClick={refresh} disabled={loading} style={{ ...smallBtn, ...disabledLook(loading) }}>Try again</button>
+          <button type="button" onClick={refresh} disabled={loading} style={smallBtn}>Try again</button>
         </EmptyState>
       ) : entries === null ? (
         <EmptyState>Loading…</EmptyState>
@@ -529,7 +502,7 @@ export function KnownHostsScreen(p: {
         <EmptyState icon={<ShieldIcon size={20} />}>
           <span>No known hosts yet</span>
           <span style={{ fontSize: 12, color: "var(--text-3)" }}>Hosts you trust when you connect are saved here, encrypted in your vault.</span>
-          <button type="button" onClick={importFile} disabled={!!transfer} style={{ ...primaryBtn, ...disabledLook(!!transfer) }}>
+          <button type="button" onClick={importFile} disabled={!!transfer} style={primaryBtn}>
             <Stable text={transfer === "import" ? "Importing…" : "Import known_hosts"} alts={["Import known_hosts", "Importing…"]} />
           </button>
         </EmptyState>
@@ -555,8 +528,8 @@ export function KnownHostsScreen(p: {
                           if (el) itemRefs.current.set(entryId(e), el);
                           else itemRefs.current.delete(entryId(e));
                         }}
-                        icon={changed ? <WarningIcon /> : <ShieldIcon />}
-                        iconColor={changed ? "var(--warn)" : undefined}
+                        icon={<ShieldIcon />}
+                        badge={changed ? <StatusDot status="err" /> : undefined}
                         title={<span title={e.hosts} style={e.hashed && !d.matched ? { color: "var(--text-2)" } : undefined}>{d.title}</span>}
                         sub={[changed ? "Key changed" : "", keyTypeLabel(e.key_type), ...d.addresses].filter(Boolean).join(" · ")}
                         selected={isSel(e)}
@@ -590,14 +563,12 @@ export function KnownHostsScreen(p: {
                 title={`${chosen.length} known hosts selected`}
                 actions={
                   <>
-                    <button type="button" onClick={() => setConfirm(chosen)} style={removeBtn}>Remove…</button>
+                    <button type="button" onClick={() => setConfirm(chosen)} style={dangerBtn}>Remove…</button>
                     <button type="button" onClick={() => setSelected(new Set())} style={pageBtn}>Clear selection</button>
                   </>
                 }
               />
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {chosen.map((e) => <span key={rowKey(e)} style={chip}>{describe(e).title}</span>)}
-              </div>
+              <p style={{ margin: 0, color: "var(--text-2)", overflowWrap: "anywhere" }}>{chosen.map((e) => describe(e).title).join(", ")}</p>
             </>
           ) : current ? (
             single(current)
@@ -629,7 +600,7 @@ export function KnownHostsScreen(p: {
         inert={notice ? undefined : true}
         style={{ position: "absolute", left: "50%", bottom: 20, zIndex: 5, display: "flex", alignItems: "center", gap: 8, height: 40, maxWidth: "calc(100% - 56px)", padding: "0 14px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", boxSizing: "border-box", opacity: notice ? 1 : 0, transform: `translate(-50%, ${notice ? 0 : 8}px)`, transition: "opacity 140ms ease-out, transform 140ms ease-out", pointerEvents: notice ? "auto" : "none" }}
       >
-        {shownNotice && <span role="status" title={shownNotice.text} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: shownNotice.tone === "err" ? "var(--err)" : "var(--text)" }}>{shownNotice.text}</span>}
+        <StatusText notice={notice} />
       </div>
 
       {confirm && <RemoveDialog entries={confirm} nameOf={shownName} onConfirm={() => remove(confirm)} onClose={() => setConfirm(null)} />}
@@ -639,59 +610,19 @@ export function KnownHostsScreen(p: {
 
 const LIST_MAX = 5;
 
-/** Destructive, so Escape only (no backdrop close) and focus starts on Cancel. */
 function RemoveDialog({ entries, nameOf, onConfirm, onClose }: { entries: KnownHostEntry[]; nameOf(e: KnownHostEntry): string; onConfirm(): Promise<void>; onClose(): void }) {
-  const ref = useRef<HTMLElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const close = () => {
-    if (!busy) onClose();
-  };
-  const z = useModalLayer(ref, { onEscape: close, initialFocus: cancelRef });
-
-  useEffect(() => {
-    if (err) cancelRef.current?.focus();
-  }, [err]);
-
   const single = entries.length === 1;
-  async function run() {
-    if (busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      await onConfirm();
-      if (alive.current) onClose();
-    } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy(false);
-    }
-  }
-
-  const cancelBtn = (
-    <button key="cancel" ref={cancelRef} type="button" onClick={close} disabled={busy} style={{ ...pageBtn, padding: "0 14px", ...disabledLook(busy) }}>Cancel</button>
-  );
-  const removeBtn = (
-    <button key="remove" type="button" onClick={run} disabled={busy} style={{ ...dangerOutlineBtn, padding: "0 14px", ...disabledLook(busy) }}>
-      <Stable text={busy ? "Removing…" : "Remove"} alts={["Remove", "Removing…"]} />
-    </button>
-  );
   const shown = entries.slice(0, LIST_MAX);
   const more = entries.length - shown.length;
-
   return (
-    <Overlay z={z}>
-      <section ref={ref} role="alertdialog" aria-modal="true" aria-label={single ? "Remove known host" : "Remove known hosts"} tabIndex={-1} style={{ width: 440, maxWidth: "100%", maxHeight: "100%", overflow: "auto", display: "flex", flexDirection: "column", gap: 14, padding: 24, borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", boxSizing: "border-box", outline: "none" }}>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{single ? "Remove known host" : `Remove ${entries.length} known hosts`}</h2>
-        <div style={{ color: "var(--text-2)", lineHeight: 1.5, overflowWrap: "anywhere" }}>
+    <ConfirmDialog
+      danger
+      title={single ? "Remove known host" : `Remove ${entries.length} known hosts`}
+      confirmLabel="Remove"
+      onConfirm={onConfirm}
+      onClose={onClose}
+      message={
+        <>
           {single ? (
             <p style={{ margin: 0 }}>
               Remove the {keyTypeLabel(entries[0].key_type)} key of <strong style={{ color: "var(--text)" }}>{nameOf(entries[0])}</strong> from your known hosts?
@@ -710,12 +641,8 @@ function RemoveDialog({ entries, nameOf, onConfirm, onClose }: { entries: KnownH
             </>
           )}
           <p style={{ margin: "8px 0 0" }}>You will be asked to verify the host key again on the next connection.</p>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-          <p role="alert" title={err || undefined} style={{ flex: "1 1 0", minWidth: 0, margin: 0, fontSize: 12, lineHeight: "16px", color: "var(--err)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{err}</p>
-          {IS_MAC ? [cancelBtn, removeBtn] : [removeBtn, cancelBtn]}
-        </div>
-      </section>
-    </Overlay>
+        </>
+      }
+    />
   );
 }

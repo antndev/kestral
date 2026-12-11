@@ -216,7 +216,7 @@ export const TERMINAL_THEMES: Record<string, TermTheme> = {
 
 export const DEFAULT_TERM_THEME: TermThemeId = "kestral-dark";
 
-export function termThemeOf(id: TermThemeId): TermTheme {
+function termThemeOf(id: TermThemeId): TermTheme {
   return TERMINAL_THEMES[id] ?? TERMINAL_THEMES[DEFAULT_TERM_THEME];
 }
 

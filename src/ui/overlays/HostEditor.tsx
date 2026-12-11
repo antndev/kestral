@@ -4,13 +4,14 @@ import { writeText as clipWriteText } from "@tauri-apps/plugin-clipboard-manager
 import * as api from "../../api";
 import type { AiPolicy, AuthMethod, ForwardKind, Host, Identity, LocalAgentInfo, NewHost, PortForward, PubkeyInfo, SecretMeta } from "../../api";
 import { TERMINAL_THEMES } from "../../lib/terminal-themes";
-import { IS_MAC, MONO, cleanText, errText } from "../mock";
-import { CheckIcon, ChevronIcon, CloseIcon, CopyIcon, PlusIcon, TrashIcon } from "../icons";
+import { MONO, cleanText, errText } from "../mock";
+import { ArrowIcon, CheckIcon, ChevronIcon, CloseIcon, CopyIcon, PlusIcon, TrashIcon } from "../icons";
 import { Overlay, useModalLayer } from "./Dialogs";
 import { GenerateDialog, ImportDialog, freeName, keyAlgo, nameError } from "../screens/KeychainScreen";
 import { Stable } from "../Stable";
-import { useLeave } from "../kit";
+import { Actions, Toggle, fieldLabel, iconBtn, pageBtn, primaryBtn, smallBtn, useAlive, useLeave } from "../kit";
 import { Select } from "../Select";
+import { Segmented } from "../SegGroup";
 
 type AuthKind = AuthMethod["kind"];
 type Errors = Record<string, string>;
@@ -33,14 +34,12 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const TEST_FIELDS = ["hostname", "port", "username", "password", "key", "identity"];
 const inAdvanced = (k: string) => k === "keepalive" || k === "timeout" || k.startsWith("env:") || k.startsWith("fwd:");
 
-const labelStyle: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
 const labelRow: CSSProperties = { display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6, minWidth: 0 };
 const rowMsg: CSSProperties = { flex: "1 1 0", minWidth: 0, fontSize: 12, color: "var(--err)", textAlign: "right", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const h3Style: CSSProperties = { margin: 0, fontSize: 13, fontWeight: 500 };
 const sectionStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 12 };
 const grid2: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 };
 const hint: CSSProperties = { margin: 0, fontSize: 12, color: "var(--text-2)", lineHeight: 1.45 };
-const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%", minWidth: 0, height: 24, padding: "0 4px 0 8px", borderRadius: 12, background: "var(--bg-raised)", fontSize: 12, color: "var(--text)", boxSizing: "border-box" };
 const panel: CSSProperties = { display: "flex", flexDirection: "column", gap: 10, padding: 12, border: "1px solid var(--line)", borderRadius: 8 };
 
@@ -61,13 +60,6 @@ function inputStyle(opts: { error?: boolean; mono?: boolean; disabled?: boolean 
 function selectStyle(opts: { error?: boolean; disabled?: boolean } = {}): CSSProperties {
   return { ...inputStyle(opts), padding: "0 8px" };
 }
-function btn(kind: "primary" | "secondary" | "danger", opts: { small?: boolean; disabled?: boolean } = {}): CSSProperties {
-  const base: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 6, height: opts.small ? 28 : 32, padding: opts.small ? "0 10px" : kind === "primary" ? "0 16px" : "0 14px", borderRadius: 6, fontSize: opts.small ? 12 : 13, boxSizing: "border-box", whiteSpace: "nowrap", cursor: opts.disabled ? "default" : "pointer", opacity: opts.disabled ? 0.55 : 1, flex: "none" };
-  if (kind === "primary") return { ...base, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
-  if (kind === "danger") return { ...base, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
-  return { ...base, border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)" };
-}
-const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
 
 function pasteClean(e: ClipboardEvent<HTMLInputElement>, onChange: (v: string) => void) {
   const raw = e.clipboardData.getData("text");
@@ -181,56 +173,6 @@ function Field({ id, label, error, warn, tip, children }: { id: string; label: R
   );
 }
 
-function Segmented<T extends string>({ name, legend, value, options, onChange }: { name: string; legend: string; value: T; options: { value: T; label: string; disabled?: boolean; title?: string }[]; onChange(v: T): void }) {
-  const [focused, setFocused] = useState<T | null>(null);
-  return (
-    <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
-      <legend style={srOnly}>{legend}</legend>
-      <div style={{ display: "inline-flex", padding: 2, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)" }}>
-        {options.map((o) => {
-          const on = o.value === value;
-          return (
-            <label
-              key={o.value}
-              title={o.title}
-              style={{ position: "relative", display: "flex", alignItems: "center", height: 28, padding: "0 12px", borderRadius: 4, background: on ? "var(--bg)" : "transparent", boxShadow: focused === o.value ? "0 0 0 2px var(--focus)" : on ? "0 0 0 1px var(--line)" : "none", color: on ? "var(--text)" : "var(--text-2)", cursor: o.disabled ? "not-allowed" : "pointer", opacity: o.disabled ? 0.5 : 1, whiteSpace: "nowrap" }}
-            >
-              <input
-                type="radio"
-                name={name}
-                value={o.value}
-                checked={on}
-                disabled={o.disabled}
-                onChange={() => onChange(o.value)}
-                onFocus={(e) => e.currentTarget.matches(":focus-visible") && setFocused(o.value)}
-                onBlur={() => setFocused(null)}
-                style={srOnly}
-              />
-              {o.label}
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-function Toggle({ on, label, onChange, describedBy }: { on: boolean; label: string; onChange(v: boolean): void; describedBy?: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      aria-describedby={describedBy}
-      onClick={() => onChange(!on)}
-      style={{ position: "relative", display: "block", flex: "none", width: 30, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? "var(--ok)" : "var(--light-ring)", cursor: "pointer" }}
-    >
-      <span aria-hidden="true" style={{ position: "absolute", top: 2, left: on ? 14 : 2, width: 14, height: 14, borderRadius: "50%", background: "#FFFFFF", transition: "left 120ms ease" }} />
-    </button>
-  );
-}
-
 function CopyTextButton({ text, label, ariaLabel }: { text: string; label: string; ariaLabel?: string }) {
   const [done, setDone] = useState(false);
   const [err, setErr] = useState(false);
@@ -252,9 +194,9 @@ function CopyTextButton({ text, label, ariaLabel }: { text: string; label: strin
           () => setErr(true),
         )
       }
-      style={{ ...btn("secondary", { small: true }), color: err ? "var(--err)" : "var(--text)" }}
+      style={{ ...smallBtn, color: err ? "var(--err)" : "var(--text)" }}
     >
-      {done ? <CheckIcon /> : <CopyIcon size={13} />}
+      {done ? <CheckIcon size={14} /> : <CopyIcon />}
       <Stable text={done ? "Copied" : err ? "Copy failed" : label} alts={[label, "Copied", "Copy failed"]} />
     </button>
   );
@@ -317,14 +259,7 @@ export function HostEditor(p: {
   const uid = useId();
   const fid = (s: string) => `${uid}-${s}`;
 
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
+  const alive = useAlive();
   // Vault secrets (ids and kinds only).
   const [secrets, setSecrets] = useState<SecretMeta[]>([]);
   const [secretsLoaded, setSecretsLoaded] = useState(false);
@@ -829,7 +764,7 @@ export function HostEditor(p: {
       if (!root) return;
       // Like the browser, step over unchecked radios so each segmented control is one tab stop.
       const items = Array.from(root.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")).filter(
-        (el) => el.getClientRects().length > 0 && !(el instanceof HTMLInputElement && el.type === "radio" && !el.checked),
+        (el) => el.getClientRects().length > 0 && el.tabIndex >= 0,
       );
       if (items.length === 0) return;
       const i = items.indexOf(document.activeElement as HTMLElement);
@@ -850,30 +785,29 @@ export function HostEditor(p: {
 
   const primaryConnect = !!p.connectAfterSave;
   const saveBtn = (
-    <button key="save" type={primaryConnect ? "button" : "submit"} disabled={!!busy} onClick={primaryConnect ? () => save(false) : undefined} style={btn(primaryConnect ? "secondary" : "primary", { disabled: !!busy })}>
+    <button type={primaryConnect ? "button" : "submit"} disabled={!!busy} onClick={primaryConnect ? () => save(false) : undefined} style={primaryConnect ? pageBtn : primaryBtn}>
       <Stable text={busy === "save" ? "Saving…" : "Save"} alts={["Save", "Saving…"]} />
     </button>
   );
   const connectBtn = (
-    <button key="connect" type={primaryConnect ? "submit" : "button"} disabled={!!busy} onClick={primaryConnect ? undefined : () => save(true)} style={btn(primaryConnect ? "primary" : "secondary", { disabled: !!busy })}>
+    <button type={primaryConnect ? "submit" : "button"} disabled={!!busy} onClick={primaryConnect ? undefined : () => save(true)} style={primaryConnect ? primaryBtn : pageBtn}>
       <Stable text={busy === "connect" ? "Saving…" : "Save and connect"} alts={["Save and connect", "Saving…"]} />
     </button>
   );
   const cancelBtn = (
-    <button key="cancel" type="button" disabled={!!busy} onClick={exit} style={btn("secondary", { disabled: !!busy })}>
+    <button type="button" disabled={!!busy} onClick={exit} style={pageBtn}>
       <Stable text={saved ? "Close" : "Cancel"} alts={["Cancel", "Close"]} />
     </button>
   );
   const primary = primaryConnect ? connectBtn : saveBtn;
   const secondary = primaryConnect ? saveBtn : connectBtn;
-  const footerRight = IS_MAC ? [cancelBtn, secondary, primary] : [primary, secondary, cancelBtn];
 
   const selectedKeyInfo = keySel ? keyInfo[keySel] : undefined;
   const noIdentities = identitiesLoaded && identities.length === 0;
   const secretsNotice = (
     <div role="alert" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--err)" }}>
       <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>Could not load the vault: {secretsErr}</span>
-      <button type="button" disabled={secretsRetrying} onClick={retrySecrets} style={btn("secondary", { small: true, disabled: secretsRetrying })}>
+      <button type="button" disabled={secretsRetrying} onClick={retrySecrets} style={smallBtn}>
         <Stable text={secretsRetrying ? "Retrying…" : "Retry"} alts={["Retry", "Retrying…"]} />
       </button>
     </div>
@@ -891,10 +825,10 @@ export function HostEditor(p: {
           style={p.inline ? { display: "flex", flexDirection: "column", color: "var(--text)" } : { width: 680, maxWidth: "100%", maxHeight: "100%", display: "flex", flexDirection: "column", borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", overflow: "hidden" }}
         >
           <div style={p.inline ? { display: "flex", alignItems: "center", gap: 12, paddingBottom: 18 } : { display: "flex", alignItems: "center", gap: 12, padding: "16px 20px", borderBottom: "1px solid var(--line)" }}>
-            <h2 id={fid("title")} style={{ flex: 1, minWidth: 0, margin: 0, fontSize: p.inline ? 18 : 16, fontWeight: 500 }}>{editing ? (p.inline && current ? `Edit ${current.name}` : "Edit host") : "New host"}</h2>
+            <h2 id={fid("title")} style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 16, fontWeight: 600 }}>{editing ? (p.inline && current ? `Edit ${current.name}` : "Edit host") : "New host"}</h2>
             {!p.inline && (
-              <button type="button" aria-label="Close" disabled={!!busy} onClick={close} style={{ ...iconBtn, cursor: busy ? "default" : "pointer", opacity: busy ? 0.55 : 1 }}>
-                <CloseIcon size={14} />
+              <button type="button" aria-label="Close" disabled={!!busy} onClick={close} style={iconBtn}>
+                <CloseIcon />
               </button>
             )}
           </div>
@@ -929,7 +863,7 @@ export function HostEditor(p: {
                 />
               </Field>
               <div>
-                <label htmlFor={fid("tags")} style={labelStyle}>Tags</label>
+                <label htmlFor={fid("tags")} style={fieldLabel}>Tags</label>
                 <div
                   onClick={(e) => e.target === e.currentTarget && (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus()}
                   style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, minHeight: 32, padding: "3px 6px", border: `1px solid ${tagFocus ? "var(--focus)" : "var(--line)"}`, boxShadow: tagFocus ? "0 0 0 1px var(--focus)" : "none", borderRadius: 6, background: "var(--bg-sunken)", boxSizing: "border-box", cursor: "text" }}
@@ -946,7 +880,7 @@ export function HostEditor(p: {
                         }}
                         style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: "none", width: 16, height: 16, padding: 0, border: 0, borderRadius: 8, background: "transparent", color: "var(--text-2)", cursor: "pointer" }}
                       >
-                        <CloseIcon size={10} />
+                        <CloseIcon size={10} sw={2} />
                       </button>
                     </span>
                   ))}
@@ -1071,8 +1005,7 @@ export function HostEditor(p: {
             <section aria-labelledby={fid("auth")} style={sectionStyle}>
               <h3 id={fid("auth")} style={h3Style}>Authentication</h3>
               <Segmented<AuthKind>
-                name={fid("method")}
-                legend="Method"
+                label="Method"
                 value={authKind}
                 onChange={(v) => {
                   touchAuth();
@@ -1147,7 +1080,7 @@ export function HostEditor(p: {
                                 setPwValue("");
                                 clearErr("password");
                               }}
-                              style={btn("secondary")}
+                              style={pageBtn}
                             >
                               Keep
                             </button>
@@ -1156,13 +1089,13 @@ export function HostEditor(p: {
                       </Field>
                     ) : (
                       <div>
-                        <span style={labelStyle}>Password</span>
+                        <span style={fieldLabel}>Password</span>
                         <div style={{ display: "flex", alignItems: "center", gap: 8, height: 32, padding: "0 2px 0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", boxSizing: "border-box" }}>
                           <span style={{ display: "flex", color: "var(--ok)" }}>
                             <CheckIcon />
                           </span>
                           <span style={{ flex: 1, minWidth: 0, color: "var(--text-2)" }}>Password saved</span>
-                          <button type="button" data-focus="pw-change" onClick={() => setPwChanging(true)} style={{ ...btn("secondary", { small: true }), height: 28 }}>
+                          <button type="button" data-focus="pw-change" onClick={() => setPwChanging(true)} style={smallBtn}>
                             Change
                           </button>
                         </div>
@@ -1228,10 +1161,10 @@ export function HostEditor(p: {
                       </Select>
                     </Field>
                     <div style={{ display: "flex", gap: 6 }}>
-                      <button type="button" aria-haspopup="dialog" onClick={() => setKeyDialog("generate")} style={btn("secondary")}>
+                      <button type="button" aria-haspopup="dialog" onClick={() => setKeyDialog("generate")} style={pageBtn}>
                         Generate key
                       </button>
-                      <button type="button" aria-haspopup="dialog" onClick={() => setKeyDialog("import")} style={btn("secondary")}>
+                      <button type="button" aria-haspopup="dialog" onClick={() => setKeyDialog("import")} style={pageBtn}>
                         Import key
                       </button>
                     </div>
@@ -1341,9 +1274,9 @@ export function HostEditor(p: {
                             return [...cur, { id: crypto.randomUUID(), name: "", local_host: "127.0.0.1", local_port: String(port), remote_host: "localhost", remote_port: String(port), autostart: false, kind: "local" as ForwardKind, start_on_connect: false }];
                           })
                         }
-                        style={btn("secondary", { small: true })}
+                        style={smallBtn}
                       >
-                        <PlusIcon size={14} />
+                        <PlusIcon size={14} sw={1.75} />
                         Add forward
                       </button>
                     </div>
@@ -1380,8 +1313,7 @@ export function HostEditor(p: {
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                             <Segmented<ForwardKind>
-                              name={id("kind")}
-                              legend="Forward type"
+                              label="Forward type"
                               value={f.kind}
                               onChange={(v) => {
                                 patchForward(f.id, v === "remote" && f.kind !== "remote" ? { kind: v, local_host: "localhost", remote_host: "localhost" } : v !== "remote" && f.kind === "remote" ? { kind: v, local_host: "127.0.0.1", remote_host: v === "dynamic" ? "" : "localhost" } : { kind: v });
@@ -1439,9 +1371,7 @@ export function HostEditor(p: {
                               />
                             </Field>
                             <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 32, marginTop: 20, color: "var(--text-2)" }}>
-                              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M2.5 8h11M10 4.5 13.5 8 10 11.5" />
-                              </svg>
+                              <ArrowIcon />
                             </span>
                             <Field id={id("lhost")} label="Destination on this computer">
                               <input
@@ -1518,9 +1448,7 @@ export function HostEditor(p: {
                             {f.kind === "local" && (
                             <>
                             <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 32, marginTop: 20, color: "var(--text-2)" }}>
-                              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M2.5 8h11M10 4.5 13.5 8 10 11.5" />
-                              </svg>
+                              <ArrowIcon />
                             </span>
                             <Field id={id("rhost")} label="Destination host">
                               <input
@@ -1726,8 +1654,8 @@ export function HostEditor(p: {
                           </div>
                         ))}
                         <div>
-                          <button type="button" data-focus="add-env" onClick={() => setEnvVars((cur) => [...cur, { id: crypto.randomUUID(), name: "", value: "" }])} style={btn("secondary", { small: true })}>
-                            <PlusIcon size={14} />
+                          <button type="button" data-focus="add-env" onClick={() => setEnvVars((cur) => [...cur, { id: crypto.randomUUID(), name: "", value: "" }])} style={smallBtn}>
+                            <PlusIcon size={14} sw={1.75} />
                             Add variable
                           </button>
                         </div>
@@ -1742,12 +1670,12 @@ export function HostEditor(p: {
                     <p style={hint}>What AI assistants may do on this host. Ask means you approve each request.</p>
                     <div style={grid2}>
                       <div>
-                        <span style={labelStyle}>Commands</span>
-                        <Segmented<AiPolicy> name={fid("aicmd")} legend="Commands" value={aiPolicy} onChange={setAiPolicy} options={policyOptions} />
+                        <span style={fieldLabel}>Commands</span>
+                        <Segmented<AiPolicy> label="Commands" value={aiPolicy} onChange={setAiPolicy} options={policyOptions} />
                       </div>
                       <div>
-                        <span style={labelStyle}>Files</span>
-                        <Segmented<AiPolicy> name={fid("aifile")} legend="Files" value={aiFilePolicy} onChange={setAiFilePolicy} options={policyOptions} />
+                        <span style={fieldLabel}>Files</span>
+                        <Segmented<AiPolicy> label="Files" value={aiFilePolicy} onChange={setAiFilePolicy} options={policyOptions} />
                       </div>
                     </div>
                   </section>
@@ -1756,30 +1684,38 @@ export function HostEditor(p: {
             </section>
           </div>
 
-          <div style={p.inline ? { position: "sticky", bottom: -24, display: "flex", alignItems: "center", gap: 8, padding: "16px 0 24px", borderTop: "1px solid var(--line)", background: "var(--bg)" } : { display: "flex", alignItems: "center", gap: 8, padding: "14px 20px", borderTop: "1px solid var(--line)", background: "var(--bg-side)" }}>
-            <button
-              type="button"
-              disabled={!canTest || test.state === "busy"}
-              title={canTest ? "Tries to sign in with these settings" : "Fill in the connection details first"}
-              onClick={testConnection}
-              style={{ ...btn("secondary", { disabled: !canTest || test.state === "busy" }), padding: "0 12px" }}
-            >
-              <Stable text={test.state === "busy" ? "Testing…" : "Test connection"} alts={["Test connection", "Testing…"]} />
-            </button>
-            <span
-              role="status"
-              title={saveErr || (test.state === "ok" || test.state === "err" ? test.msg : undefined)}
-              style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", gap: 6, overflow: "hidden", fontSize: 12, color: saveErr || test.state === "err" ? "var(--err)" : test.state === "ok" ? "var(--ok)" : "var(--text-2)" }}
-            >
-              {!saveErr && test.state === "ok" && (
-                <span style={{ display: "flex", flex: "none" }}>
-                  <CheckIcon />
+          <Actions
+            style={p.inline ? { position: "sticky", bottom: -24, padding: "16px 0 24px", borderTop: "1px solid var(--line)", background: "var(--bg)" } : { padding: "14px 20px", borderTop: "1px solid var(--line)", background: "var(--bg-side)" }}
+            left={
+              <>
+                <button
+                  type="button"
+                  disabled={!canTest || test.state === "busy"}
+                  title={canTest ? "Tries to sign in with these settings" : "Fill in the connection details first"}
+                  onClick={testConnection}
+                  style={pageBtn}
+                >
+                  <Stable text={test.state === "busy" ? "Testing…" : "Test connection"} alts={["Test connection", "Testing…"]} />
+                </button>
+                <span
+                  role="status"
+                  title={saveErr || (test.state === "ok" || test.state === "err" ? test.msg : undefined)}
+                  style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", gap: 6, overflow: "hidden", fontSize: 12, color: saveErr || test.state === "err" ? "var(--err)" : test.state === "ok" ? "var(--ok)" : "var(--text-2)" }}
+                >
+                  {!saveErr && test.state === "ok" && (
+                    <span style={{ display: "flex", flex: "none" }}>
+                      <CheckIcon />
+                    </span>
+                  )}
+                  <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{saveErr || (test.state === "ok" || test.state === "err" ? test.msg : "")}</span>
                 </span>
-              )}
-              <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{saveErr || (test.state === "ok" || test.state === "err" ? test.msg : "")}</span>
-            </span>
-            {footerRight}
-          </div>
+              </>
+            }
+          >
+            {cancelBtn}
+            {secondary}
+            {primary}
+          </Actions>
           </form>
         </section>
       </Frame>

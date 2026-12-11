@@ -190,12 +190,10 @@ export const vaultImport = (path: string, password: string, parts: TransferParts
 
 interface AppSettings {
   minimizeToTray: boolean;
-  onboarded: boolean;
 }
 export const settingsGet = () => invoke<AppSettings>("settings_get");
 export const settingsSetMinimizeToTray = (enabled: boolean) =>
   invoke<void>("settings_set_minimize_to_tray", { enabled });
-export const settingsSetOnboarded = () => invoke<void>("settings_set_onboarded");
 
 export const secretPut = (id: string, kind: SecretKind, value: string) =>
   invoke<void>("secret_put", { id, kind, value });

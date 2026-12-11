@@ -48,6 +48,17 @@ document.addEventListener("contextmenu", (e) => {
   if (t && t.closest("input, textarea, .xterm, pre, code, [data-selectable]")) return;
   e.preventDefault();
 });
+const root = document.documentElement;
+document.addEventListener("pointerdown", () => root.setAttribute("data-mouse", ""), true);
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    if (e.key !== "Tab" && e.target instanceof Element && e.target.closest("input, textarea, [contenteditable], .xterm")) return;
+    root.removeAttribute("data-mouse");
+  },
+  true,
+);
 document.addEventListener("keydown", (e) => {
   if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "r")) {
     e.preventDefault();

@@ -1,45 +1,30 @@
-import { CSSProperties, ReactNode, RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, Fragment, ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { readText as clipRead, writeText as clipWrite } from "@tauri-apps/plugin-clipboard-manager";
 import * as api from "../../api";
 import type { AuthMethod, Host, Identity, KeyAlgorithm, SecretKind, SecretMeta } from "../../api";
-import { IS_MAC, MONO, cleanText, errText } from "../mock";
-import { CheckIcon, CopyIcon, DownloadIcon, KeyIcon, LockIcon, PlusIcon, RefreshIcon, ShieldIcon, TrashIcon, WarningIcon } from "../icons";
-import { Overlay, useModalLayer } from "../overlays/Dialogs";
+import { MONO, cleanText, errText } from "../mock";
+import { CheckIcon, CopyIcon, KeyIcon, LockIcon, TrashIcon, UserIcon, WarningIcon } from "../icons";
+import { ConfirmDialog, Modal } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { SegGroup, segItem } from "../SegGroup";
-import { AddButton, Block, Blocks, DetailHead, EditFooter, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, arrowNav, useAlive, useLeave, useNotice, whenLeft } from "../kit";
-import type { Notice } from "../kit";
+import { SegGroup, Segmented, segItem } from "../SegGroup";
+import { Actions, AddButton, Block, DetailHead, EditFooter, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, StatusText, arrowNav, dangerBtn, errLine, field, fieldLabel, nameLink, oneLine, pageBtn, primaryBtn, smallBtn, useAlive, useLeave, useNotice, whenLeft, type Fact } from "../kit";
 import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import type { MenuState } from "../Menu";
 import { Select } from "../Select";
 
 /* ---------- styles (from the design) ---------- */
 
-const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
-const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const outlineBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 28, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-const pageBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-const primaryBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
-const dangerOutlineBtn: CSSProperties = { ...pageBtn, border: "1px solid color-mix(in srgb, var(--err) 40%, transparent)", background: "color-mix(in srgb, var(--err) 10%, transparent)", color: "var(--err)" };
-const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
-const th: CSSProperties = { height: 32, padding: "0 12px", fontWeight: 500, textAlign: "left", color: "var(--text-2)", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" };
-const cell: CSSProperties = { padding: "0 12px", borderBottom: "1px solid var(--line-soft)" };
-const chip: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, height: 24, padding: "0 10px", border: 0, borderRadius: 12, background: "var(--bg-raised)", color: "var(--text)", fontSize: 12, boxSizing: "border-box" };
-const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
-const errLine: CSSProperties = { margin: 0, fontSize: 12, color: "var(--err)", overflowWrap: "anywhere" };
-const sectionTitle: CSSProperties = { margin: 0, fontSize: 13, fontWeight: 500 };
-const warnText: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, color: "var(--warn)" };
-const oneLine: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const errSlot: CSSProperties = { flex: "1 1 0", minWidth: 0, margin: 0, fontSize: 12, lineHeight: "16px", color: "var(--err)", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" };
-
-function disabledLook(disabled: boolean): CSSProperties {
-  return disabled ? { opacity: 0.55, cursor: "default" } : {};
-}
 
 /* ---------- helpers ---------- */
 
-type Tab = "keys" | "passwords" | "identities" | "agent";
+type Tab = "keys" | "passwords" | "identities";
+const TABS: [Tab, string][] = [
+  ["keys", "Keys"],
+  ["passwords", "Passwords"],
+  ["identities", "Identities"],
+];
 type PubInfo = { pub: string; fp: string; algo: string; comment: string; encrypted: boolean };
 /**
  * Derived public half of a vault key. `gen` is the vault generation it was read in;
@@ -81,17 +66,6 @@ function useFlash(ms = 1400): [boolean, () => void] {
     timer.current = window.setTimeout(() => setOn(false), ms);
   }, [ms]);
   return [on, trigger];
-}
-
-function StatusText({ notice, style }: { notice: Notice; style?: CSSProperties }) {
-  const last = useRef<Notice>(null);
-  if (notice) last.current = notice;
-  const n = notice ?? last.current;
-  return (
-    <span role="status" aria-hidden={notice ? undefined : true} title={n?.text} style={{ ...oneLine, fontSize: 12, color: n?.tone === "err" ? "var(--err)" : "var(--text-2)", opacity: notice ? 1 : 0, transition: "opacity 160ms ease-out", ...style }}>
-      {n?.text}
-    </span>
-  );
 }
 
 function plural(n: number, word: string): string {
@@ -264,7 +238,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [newKey, setNewKey] = useState(false);
-  const [notice, setNotice] = useNotice();
   const keyMenu = useMenu();
   const focusEditOf = useRef<string | null>(null);
 
@@ -438,62 +411,38 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
     });
 
   const hasKeys = keys.length > 0;
+  const scope = (
+    <SegGroup label="Keychain" value={tab}>
+      {TABS.map(([t, label]) => (
+        <button key={t} type="button" aria-pressed={tab === t} onClick={() => whenLeft(() => setTab(t))} style={segItem(tab === t, { height: 26 })}>
+          {label}
+        </button>
+      ))}
+    </SegGroup>
+  );
   const hostCount = (id: string) => new Set([...usedBy(id), ...forwardedTo(id)].map((h) => h.id)).size;
 
   return (
-    <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <ScreenHeader title="Keychain">
-          <SegGroup label="View" value={tab}>
-            {(
-              [
-                ["keys", "Keys"],
-                ["passwords", "Passwords"],
-                ["identities", "Identities"],
-                ["agent", "Agent"],
-              ] as const
-            ).map(([t, label]) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={tab === t}
-                onClick={() =>
-                  whenLeft(() => {
-                    setTab(t);
-                    setNotice(null);
-                  })
-                }
-                style={segItem(tab === t)}
-              >
-                {label}
-              </button>
-            ))}
-          </SegGroup>
-        <StatusText notice={notice} style={{ flex: "1 1 0", textAlign: "right" }} />
-      </ScreenHeader>
+    <main style={{ position: "relative", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
+      <ScreenHeader title="Keychain" />
+      <div style={{ position: "absolute", top: 12, left: 308, zIndex: 1 }}>{scope}</div>
 
       {secrets === null ? (
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, borderTop: "1px solid var(--line)", padding: 24, textAlign: "center", color: "var(--text-2)" }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 24, textAlign: "center", color: "var(--text-2)" }}>
           {loadErr ? (
             <>
               <p style={errLine}>Could not read the vault: {loadErr}</p>
-              <button type="button" onClick={() => refresh()} style={outlineBtn}>Try again</button>
+              <button type="button" onClick={() => refresh()} style={smallBtn}>Try again</button>
             </>
           ) : (
             "Loading…"
           )}
         </div>
-      ) : tab === "keys" && !hasKeys && !newKey ? (
-        <Empty icon={<KeyIcon size={20} />} text="No SSH keys yet">
-          {loadErr && <p style={errLine}>Could not refresh: {loadErr}</p>}
-          <button type="button" onClick={startNewKey} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New key
-          </button>
-        </Empty>
       ) : tab === "keys" ? (
         <div style={paneTop}>
           <SplitView
             detailLabel="Key details"
+            top={slot}
             list={
               <>
                 <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search keys" />} add={<AddButton label="New key" onClick={startNewKey} />} />
@@ -517,6 +466,11 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
           >
             {newKey ? (
               <NewKey taken={allIds} onCancel={() => setNewKey(false)} onDone={keyAdded} />
+            ) : !hasKeys ? (
+              <Empty icon={<KeyIcon size={20} />} text="No SSH keys yet">
+                {loadErr && <p style={errLine}>Could not refresh: {loadErr}</p>}
+                <button type="button" onClick={startNewKey} style={primaryBtn}>New key</button>
+              </Empty>
             ) : (
               current && (
                 <KeyDetail
@@ -554,11 +508,11 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
         </div>
       ) : tab === "passwords" ? (
         <PasswordsTab
+          top={slot}
           hosts={p.hosts}
           passwords={passwords}
           identities={identities}
           allIds={allIds}
-          onNotice={setNotice}
           onShowIdentities={() => setTab("identities")}
           onEditHost={p.onEditHost}
           onDelete={deleteSecret}
@@ -568,15 +522,15 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             notify();
           }}
         />
-      ) : tab === "identities" ? (
+      ) : (
         <IdentitiesTab
+          top={slot}
           hosts={p.hosts}
           secrets={secrets}
           keys={keys}
           passwords={passwords}
           identities={identities}
           allIds={allIds}
-          onNotice={setNotice}
           onShowKey={showKey}
           onShowPasswords={() => setTab("passwords")}
           onEditHost={p.onEditHost}
@@ -585,8 +539,6 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
             notify();
           }}
         />
-      ) : (
-        <AgentTab hosts={p.hosts} secrets={secrets} identities={identities} info={info} onShowKey={showKey} onEditHost={p.onEditHost} />
       )}
 
     </main>
@@ -633,7 +585,7 @@ function KeyList(p: { keys: SecretMeta[]; info: Record<string, KeyInfo>; sel: st
     refs.current.get(next.id)?.focus();
   }
   return (
-    <ul data-stagger style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 }}>
       {p.keys.map((k, i) => {
         const inf = p.info[k.id];
         const n = p.hostCount(k.id);
@@ -674,21 +626,28 @@ function KeyList(p: { keys: SecretMeta[]; info: Record<string, KeyInfo>; sel: st
   );
 }
 
-function HostChip({ host, onEditHost }: { host: Host; onEditHost?(h: Host): void }) {
-  if (!onEditHost) return <span style={chip} title={`${host.username ? `${host.username}@` : ""}${host.hostname}`}>{host.name}</span>;
-  return (
-    <button type="button" onClick={() => onEditHost(host)} title={`Edit ${host.name}`} style={{ ...chip, cursor: "pointer" }}>
-      {host.name}
-    </button>
-  );
+function commaList(items: ReactNode[]): ReactNode {
+  return items.map((it, i) => (
+    <Fragment key={i}>
+      {i > 0 && ", "}
+      {it}
+    </Fragment>
+  ));
 }
 
-function HostName({ host, onEditHost }: { host: Host; onEditHost?(h: Host): void }) {
-  if (!onEditHost) return <div style={{ fontWeight: 500 }}>{host.name}</div>;
+function HostNames({ hosts, onEditHost }: { hosts: Host[]; onEditHost?(h: Host): void }) {
   return (
-    <button type="button" onClick={() => onEditHost(host)} title={`Edit ${host.name}`} style={{ padding: 0, border: 0, background: "transparent", color: "var(--text)", fontWeight: 500, cursor: "pointer", textAlign: "left" }}>
-      {host.name}
-    </button>
+    <>
+      {commaList(
+        hosts.map((h) =>
+          onEditHost ? (
+            <button type="button" onClick={() => onEditHost(h)} title={`Edit ${h.name}`} style={nameLink}>{h.name}</button>
+          ) : (
+            h.name
+          ),
+        ),
+      )}
+    </>
   );
 }
 
@@ -799,10 +758,10 @@ function KeyDetail(p: {
         />
       )}
       {modal === "delete" && (
-        <RichConfirm
+        <ConfirmDialog
+          danger
           title="Delete key"
           confirmLabel="Delete key"
-          busyLabel="Deleting…"
           onConfirm={p.onDelete}
           onClose={() => setModal(null)}
           message={
@@ -842,7 +801,7 @@ function KeyDetail(p: {
         sub={[ok ? ok.algo.replace(/ \d+$/, "") : p.info ? "Private key" : "Reading…", ok && keyBits(ok.pub) ? `${keyBits(ok.pub)} bit` : "", createdLabel(p.secret.created_at)].filter(Boolean).join(", ")}
         actions={
           <>
-            <button type="button" disabled={!ok} title={needKey} onClick={() => ok && void copy(ok.pub, flashPub)} style={{ ...primaryBtn, ...disabledLook(!ok) }}>
+            <button type="button" disabled={!ok} title={needKey} onClick={() => ok && void copy(ok.pub, flashPub)} style={primaryBtn}>
               {pubCopied ? <CheckIcon size={14} /> : <CopyIcon />}
               <Stable text={pubCopied ? "Copied" : "Copy public key"} alts={["Copy public key", "Copied"]} />
             </button>
@@ -859,72 +818,59 @@ function KeyDetail(p: {
             {failed.transient ? "This key could not be read from the vault. " : "This key could not be read, so it cannot be used to sign in. "}
             <span style={{ color: "var(--text-2)", overflowWrap: "anywhere" }}>({failed.error})</span>
           </span>
-          {failed.transient && <button type="button" onClick={p.onRetry} style={outlineBtn}>Try again</button>}
+          {failed.transient && <button type="button" onClick={p.onRetry} style={smallBtn}>Try again</button>}
         </div>
       )}
       {ok?.encrypted && <UnlockBanner id={p.secret.id} onUnlocked={p.onRetry} />}
 
-      <Blocks>
-        <Block title="Key">
           <Facts
             rows={[
               ["Comment", ok ? ok.comment || <span style={{ color: "var(--text-3)" }}>No comment</span> : <span style={{ color: "var(--text-3)" }}>{placeholder}</span>],
               [
                 "Fingerprint",
                 ok ? (
-                  <button type="button" onClick={() => void copy(ok.fp, flashFp)} title={fpCopied ? "Copied" : `${ok.fp}\nClick to copy`} aria-label={fpCopied ? "Fingerprint copied" : "Copy fingerprint"} style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: 0, border: 0, background: "transparent", fontFamily: MONO, fontSize: 12, color: fpCopied ? "var(--ok)" : "var(--text)", cursor: "copy" }}>
+                  <button type="button" onClick={() => void copy(ok.fp, flashFp)} title={fpCopied ? "Copied" : `${ok.fp}\nClick to copy`} aria-label={fpCopied ? "Fingerprint copied" : "Copy fingerprint"} style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: 0, border: 0, background: "transparent", fontFamily: MONO, fontSize: 12, color: fpCopied ? "var(--ok)" : "var(--text-2)", cursor: "copy" }}>
+                    <span aria-hidden="true" style={{ display: "flex", flex: "none", width: 12, visibility: fpCopied ? "visible" : "hidden" }}><CheckIcon /></span>
                     <span style={oneLine}>{ok.fp}</span>
-                    <span aria-hidden="true" style={{ display: "flex", flex: "none", width: 12, visibility: fpCopied ? "visible" : "hidden" }}><CheckIcon size={12} /></span>
                   </button>
                 ) : (
                   <span style={{ color: "var(--text-3)" }}>{placeholder}</span>
                 ),
               ],
+              [
+                "Private key",
+                <span style={{ display: "inline-flex", gap: 8, verticalAlign: "middle" }}>
+                  <button type="button" onClick={() => setModal("show")} style={smallBtn}>Show</button>
+                  <button type="button" onClick={() => void copyPrivate()} style={smallBtn}>
+                    {privCopied ? <CheckIcon size={14} /> : <CopyIcon />}
+                    <Stable text={privCopied ? "Copied" : "Copy"} alts={["Copy", "Copied"]} />
+                  </button>
+                  <button type="button" onClick={() => setModal("export")} style={smallBtn}>Export</button>
+                </span>,
+              ],
             ]}
           />
-        </Block>
-        <Block title="Used by">
-          <UsedBy hosts={p.usedBy} identities={p.identitiesUsing} onEditHost={p.onEditHost} onShowIdentities={p.onShowIdentities} />
-        </Block>
-      </Blocks>
 
-      <Block title="Public key">
-        <div style={{ padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", fontFamily: MONO, fontSize: 12, lineHeight: 1.6, wordBreak: "break-all", userSelect: "text", color: ok ? "var(--text)" : "var(--text-3)" }}>
-          {ok ? ok.pub : placeholder}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-          <button type="button" disabled={!ok} title={needKey} onClick={exportPub} style={{ ...outlineBtn, ...disabledLook(!ok) }}>
-            {pubSaved ? <CheckIcon size={14} /> : <DownloadIcon />}
-            <Stable text={pubSaved ? "Saved" : "Export .pub"} alts={["Export .pub", "Saved"]} />
-          </button>
-          <StatusText notice={notice} style={{ flex: 1, marginLeft: 4 }} />
-        </div>
+      <Block
+        title="Public key"
+        action={
+          <>
+            <StatusText notice={notice} style={{ flex: "0 1 auto" }} />
+            <button type="button" disabled={!ok} title={needKey} onClick={exportPub} style={smallBtn}>
+              <Stable text={pubSaved ? "Saved" : "Export .pub"} alts={["Export .pub", "Saved"]} />
+            </button>
+          </>
+        }
+      >
+        <div style={{ fontFamily: MONO, fontSize: 12, lineHeight: 1.6, wordBreak: "break-all", userSelect: "text", color: ok ? "var(--text-2)" : "var(--text-3)" }}>{ok ? ok.pub : placeholder}</div>
       </Block>
 
-      <Block title="Private key">
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button type="button" onClick={() => setModal("show")} style={outlineBtn}>
-            <KeyIcon size={14} />
-            Show
-          </button>
-          <button type="button" onClick={() => void copyPrivate()} style={outlineBtn}>
-            {privCopied ? <CheckIcon size={14} /> : <CopyIcon />}
-            <Stable text={privCopied ? "Copied" : "Copy"} alts={["Copy", "Copied"]} />
-          </button>
-          <button type="button" onClick={() => setModal("export")} style={outlineBtn}>
-            <DownloadIcon />
-            Export
-          </button>
-        </div>
-      </Block>
-
-      {p.forwardedTo.length > 0 && (
-        <Block title={`Forwarded to ${plural(p.forwardedTo.length, "host")}`}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {p.forwardedTo.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
-          </div>
-        </Block>
-      )}
+      <Facts
+        rows={[
+          ["Used by", <UsedBy hosts={p.usedBy} identities={p.identitiesUsing} onEditHost={p.onEditHost} onShowIdentities={p.onShowIdentities} />],
+          ...(p.forwardedTo.length > 0 ? [["Forwarded to", <HostNames hosts={p.forwardedTo} onEditHost={p.onEditHost} />] as Fact] : []),
+        ]}
+      />
       {overlays}
     </>
   );
@@ -995,7 +941,7 @@ function KeyForm(p: { secret: SecretMeta; info: KeyInfo | undefined; takenIds: s
         </div>
         <div>
           <label style={fieldLabel} htmlFor="key-comment">Comment</label>
-          <input id="key-comment" value={comment} spellCheck={false} disabled={busy || commentOff} placeholder={commentOff ? "" : "No comment"} onChange={(e) => { setComment(e.target.value); setErr(""); }} style={{ ...field, ...disabledLook(commentOff) }} />
+          <input id="key-comment" value={comment} spellCheck={false} disabled={busy || commentOff} placeholder={commentOff ? "" : "No comment"} onChange={(e) => { setComment(e.target.value); setErr(""); }} style={{ ...field, opacity: commentOff ? 0.5 : 1 }} />
           {ok?.encrypted && <p style={hint}>This key has a passphrase, so its comment cannot be changed here.</p>}
         </div>
       </div>
@@ -1019,7 +965,8 @@ function Empty(p: { icon: ReactNode; text: string; children?: ReactNode }) {
   );
 }
 
-const paneTop: CSSProperties = { flex: 1, minHeight: 0, display: "flex", borderTop: "1px solid var(--line)" };
+const slot = <div style={{ height: 32 }} />;
+const paneTop: CSSProperties = { flex: 1, minHeight: 0, display: "flex" };
 const noMatch: CSSProperties = { margin: 8, fontSize: 12, color: "var(--text-2)" };
 const formGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16 };
 const hint: CSSProperties = { margin: "6px 0 0", fontSize: 12, color: "var(--text-3)" };
@@ -1028,17 +975,18 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 type Mode = "view" | "edit" | "new";
 
 function UsedBy(p: { hosts: Host[]; identities: Identity[]; onEditHost?(h: Host): void; onShowIdentities?(): void }) {
-  if (p.hosts.length === 0 && p.identities.length === 0) return <p style={{ margin: 0, color: "var(--text-3)" }}>Not used by any host</p>;
+  if (p.hosts.length === 0 && p.identities.length === 0) return <span style={{ color: "var(--text-3)" }}>No host</span>;
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-      {p.hosts.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
-      {p.identities.map((i) => (
-        <button key={i.id} type="button" onClick={p.onShowIdentities} title="Show identities" style={{ ...chip, cursor: "pointer" }}>
-          <ShieldIcon size={12} />
-          {i.name}
-        </button>
-      ))}
-    </div>
+    <span style={{ overflowWrap: "anywhere" }}>
+      {commaList([
+        ...p.hosts.map((h) => (p.onEditHost ? <button type="button" onClick={() => p.onEditHost?.(h)} title={`Edit ${h.name}`} style={nameLink}>{h.name}</button> : h.name)),
+        ...p.identities.map((i) => (
+          <button type="button" onClick={p.onShowIdentities} title="Show identities" style={nameLink}>
+            {i.name} identity
+          </button>
+        )),
+      ])}
+    </span>
   );
 }
 
@@ -1048,11 +996,11 @@ function usage(hosts: number, identities: number): string {
 }
 
 function PasswordsTab(p: {
+  top: ReactNode;
   hosts: Host[];
   passwords: SecretMeta[];
   identities: Identity[];
   allIds: string[];
-  onNotice(n: Notice): void;
   onShowIdentities(): void;
   onEditHost?(h: Host): void;
   onDelete(id: string): Promise<void>;
@@ -1064,7 +1012,7 @@ function PasswordsTab(p: {
   const [mode, setMode] = useState<Mode>("view");
   const [filter, setFilter] = useState("");
   const [toDelete, setToDelete] = useState<SecretMeta | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<{ id: string; err?: string } | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const editRef = useRef<HTMLButtonElement>(null);
@@ -1079,15 +1027,16 @@ function PasswordsTab(p: {
   const current = p.passwords.find((s) => s.id === sel) ?? p.passwords[0] ?? null;
 
   async function copyPassword(s: SecretMeta) {
-    p.onNotice(null);
+    const flash = (v: { id: string; err?: string }) => {
+      setCopiedId(v);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => alive.current && setCopiedId(null), v.err ? 4000 : 1400);
+    };
     try {
       await clipWrite(await api.secretReveal(s.id));
-      if (!alive.current) return;
-      setCopiedId(s.id);
-      window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => alive.current && setCopiedId(null), 1400);
+      if (alive.current) flash({ id: s.id });
     } catch (e) {
-      if (alive.current) p.onNotice({ tone: "err", text: `Could not copy ${s.id}: ${errText(e)}` });
+      if (alive.current) flash({ id: s.id, err: errText(e) });
     }
   }
 
@@ -1116,17 +1065,11 @@ function PasswordsTab(p: {
 
   return (
     <>
-      {p.passwords.length === 0 && mode !== "new" ? (
-        <Empty icon={<LockIcon size={20} />} text="No passwords yet">
-          <button type="button" onClick={startNew} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New password
-          </button>
-        </Empty>
-      ) : (
+      {(
         <div style={paneTop}>
           <SplitView
             detailLabel="Password details"
+            top={p.top}
             list={
               <>
                 <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search passwords" />} add={<AddButton label="New password" onClick={startNew} />} />
@@ -1160,6 +1103,10 @@ function PasswordsTab(p: {
               <PasswordForm secret={null} taken={p.allIds} onCancel={backToView} onDone={saved} />
             ) : current && mode === "edit" ? (
               <PasswordForm key={current.id} secret={current} taken={p.allIds} onCancel={backToView} onDone={saved} onRename={p.onRename} onDelete={() => setToDelete(current)} />
+            ) : !current ? (
+              <Empty icon={<LockIcon size={20} />} text="No passwords yet">
+                <button type="button" onClick={startNew} style={primaryBtn}>New password</button>
+              </Empty>
             ) : (
               current && (
                 <>
@@ -1168,18 +1115,16 @@ function PasswordsTab(p: {
                     sub={["Password", createdLabel(current.created_at)].filter(Boolean).join(", ")}
                     actions={
                       <>
-                        <button type="button" onClick={() => void copyPassword(current)} style={primaryBtn}>
-                          {copiedId === current.id ? <CheckIcon size={14} /> : <CopyIcon />}
-                          <Stable text={copiedId === current.id ? "Copied" : "Copy password"} alts={["Copy password", "Copied"]} />
+                        <button type="button" onClick={() => void copyPassword(current)} title={copiedId?.id === current.id ? copiedId.err : undefined} style={{ ...primaryBtn, color: copiedId?.id === current.id && copiedId.err ? "var(--err)" : primaryBtn.color }}>
+                          {copiedId?.id === current.id && !copiedId.err ? <CheckIcon size={14} /> : <CopyIcon />}
+                          <Stable text={copiedId?.id !== current.id ? "Copy password" : copiedId.err ? "Copy failed" : "Copied"} alts={["Copy password", "Copied", "Copy failed"]} />
                         </button>
                         <button ref={editRef} type="button" onClick={() => setMode("edit")} style={pageBtn}>Edit</button>
                         <MoreButton menu={menu} itemKey={current.id} label={`More actions for ${current.id}`} />
                       </>
                     }
                   />
-                  <Block title="Used by">
-                    <UsedBy hosts={usersOf(current.id)} identities={identitiesOf(current.id)} onEditHost={p.onEditHost} onShowIdentities={p.onShowIdentities} />
-                  </Block>
+                  <Facts rows={[["Used by", <UsedBy hosts={usersOf(current.id)} identities={identitiesOf(current.id)} onEditHost={p.onEditHost} onShowIdentities={p.onShowIdentities} />]]} />
                 </>
               )
             )}
@@ -1201,10 +1146,10 @@ function PasswordsTab(p: {
         }}
       />
       {toDelete && (
-        <RichConfirm
+        <ConfirmDialog
+          danger
           title="Delete password"
           confirmLabel="Delete"
-          busyLabel="Deleting…"
           onConfirm={async () => {
             await p.onDelete(toDelete.id);
             if (alive.current) setMode("view");
@@ -1232,13 +1177,13 @@ function PasswordsTab(p: {
 }
 
 function IdentitiesTab(p: {
+  top: ReactNode;
   hosts: Host[];
   secrets: SecretMeta[];
   keys: SecretMeta[];
   passwords: SecretMeta[];
   identities: Identity[];
   allIds: string[];
-  onNotice(n: Notice): void;
   onShowKey(id: string): void;
   onShowPasswords(): void;
   onEditHost?(h: Host): void;
@@ -1267,8 +1212,7 @@ function IdentitiesTab(p: {
     const kind = kindOf(sid);
     if (kind === null) {
       return (
-        <span style={{ ...warnText, color: "var(--err)" }} title="This credential is not in your vault. Pick another one.">
-          <WarningIcon size={14} />
+        <span style={{ color: "var(--err)" }} title="This credential is not in your vault. Pick another one.">
           {sid} (missing)
         </span>
       );
@@ -1276,16 +1220,14 @@ function IdentitiesTab(p: {
     const mismatch = kindMismatch(auth, kind);
     if (mismatch) {
       return (
-        <span style={warnText} title={`This sign-in expects ${auth.kind === "key" ? "a key" : "a password"}, so this credential cannot be used. Pick a matching one.`}>
-          <WarningIcon size={14} />
+        <span style={{ color: "var(--warn)" }} title={`This sign-in expects ${auth.kind === "key" ? "a key" : "a password"}, so this credential cannot be used. Pick a matching one.`}>
           {sid} ({mismatch})
         </span>
       );
     }
     const key = auth.kind === "key";
     return (
-      <button type="button" onClick={() => (key ? p.onShowKey(sid) : p.onShowPasswords())} title={key ? "Show key" : "Show passwords"} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "var(--link)", cursor: "pointer" }}>
-        {key ? <KeyIcon size={14} /> : <LockIcon size={14} />}
+      <button type="button" onClick={() => (key ? p.onShowKey(sid) : p.onShowPasswords())} title={key ? "Show key" : "Show passwords"} style={nameLink}>
         {sid}
       </button>
     );
@@ -1318,18 +1260,11 @@ function IdentitiesTab(p: {
 
   return (
     <>
-      {identities.length === 0 && mode !== "new" ? (
-        <Empty icon={<ShieldIcon size={20} />} text="No identities yet">
-          <p style={{ margin: "-6px 0 0", maxWidth: 320, fontSize: 12, lineHeight: 1.5 }}>An identity is a user and credential that several hosts share.</p>
-          <button type="button" onClick={startNew} style={primaryBtn}>
-            <PlusIcon size={14} sw={1.75} />
-            New identity
-          </button>
-        </Empty>
-      ) : (
+      {(
         <div style={paneTop}>
           <SplitView
             detailLabel="Identity details"
+            top={p.top}
             list={
               <>
                 <ListHead filter={<ListFilter value={filter} onChange={setFilter} placeholder="Search identities" />} add={<AddButton label="New identity" onClick={startNew} />} />
@@ -1342,7 +1277,7 @@ function IdentitiesTab(p: {
                         if (el) itemRefs.current.set(i.id, el);
                         else itemRefs.current.delete(i.id);
                       }}
-                      icon={<ShieldIcon />}
+                      icon={<UserIcon />}
                       title={i.name}
                       sub={[i.username || "host's user", i.auth.kind === "agent" ? "SSH agent" : i.auth.secret_id].join(" · ")}
                       selected={mode !== "new" && i.id === current?.id}
@@ -1374,6 +1309,11 @@ function IdentitiesTab(p: {
                 onDelete={() => setToDelete(current)}
                 deleteBlocked={deleteBlocked(current)}
               />
+            ) : !current ? (
+              <Empty icon={<UserIcon size={20} />} text="No identities yet">
+                <p style={{ margin: "-6px 0 0", maxWidth: 320, fontSize: 12, lineHeight: 1.5 }}>An identity is a user and credential that several hosts share.</p>
+                <button type="button" onClick={startNew} style={primaryBtn}>New identity</button>
+              </Empty>
             ) : (
               current && (
                 <>
@@ -1387,19 +1327,13 @@ function IdentitiesTab(p: {
                       </>
                     }
                   />
-                  <Blocks>
-                    <Block title="Sign in">
-                      <Facts
-                        rows={[
-                          ["User", current.username || <span style={{ color: "var(--text-3)" }}>Each host's own user</span>],
-                          [current.auth.kind === "key" ? "Key" : current.auth.kind === "password" ? "Password" : "Agent", credential(current.auth)],
-                        ]}
-                      />
-                    </Block>
-                    <Block title="Used by">
-                      <UsedBy hosts={hostsOf(current.id)} identities={[]} onEditHost={p.onEditHost} />
-                    </Block>
-                  </Blocks>
+                  <Facts
+                    rows={[
+                      ["User", current.username || <span style={{ color: "var(--text-3)" }}>Each host's own user</span>],
+                      [current.auth.kind === "key" ? "Key" : current.auth.kind === "password" ? "Password" : "Agent", credential(current.auth)],
+                      ["Used by", <UsedBy hosts={hostsOf(current.id)} identities={[]} onEditHost={p.onEditHost} />],
+                    ]}
+                  />
                 </>
               )
             )}
@@ -1417,10 +1351,10 @@ function IdentitiesTab(p: {
         }}
       />
       {toDelete && (
-        <RichConfirm
+        <ConfirmDialog
+          danger
           title="Delete identity"
           confirmLabel="Delete"
-          busyLabel="Deleting…"
           onConfirm={async () => {
             await api.identityRemove(toDelete.id);
             if (alive.current) setMode("view");
@@ -1438,274 +1372,11 @@ function IdentitiesTab(p: {
   );
 }
 
-/* ---------- agent tab ---------- */
-
-const AGENT_NAMES: Record<string, string> = { openssh: "OpenSSH Authentication Agent", pageant: "Pageant", unix: "SSH agent" };
-
-function AgentTab(p: { hosts: Host[]; secrets: SecretMeta[]; identities: Identity[]; info: Record<string, KeyInfo>; onShowKey(id: string): void; onEditHost?(h: Host): void }) {
-  const alive = useAlive();
-  const [local, setLocal] = useState<api.LocalAgentInfo | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
-  const copyTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-  const keyMenu = useMenu();
-  const hostMenu = useMenu();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await api.localAgentIdentities();
-      if (alive.current) setLocal(r);
-    } catch (e) {
-      if (alive.current) setLocal({ agent: null, keys: [], error: errText(e) });
-    } finally {
-      if (alive.current) setLoading(false);
-    }
-  }, [alive]);
-
-  useEffect(() => {
-    void load();
-    const onFocus = () => void load();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [load]);
-
-  const forwarding = useMemo(() => p.hosts.filter((h) => h.forward_agent).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })), [p.hosts]);
-  const agentHosts = useMemo(() => p.hosts.filter((h) => effectiveAuth(h.auth, p.identities)?.kind === "agent").sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })), [p.hosts, p.identities]);
-  const vaultByFp = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const [id, inf] of Object.entries(p.info)) if (inf.ok) m.set(inf.fp, id);
-    return m;
-  }, [p.info]);
-
-  async function copyPub(k: api.AgentKeyInfo) {
-    try {
-      await clipWrite(k.public_key);
-      if (!alive.current) return;
-      setCopied(k.fingerprint);
-      window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => alive.current && setCopied(null), 1400);
-    } catch {
-      setCopied(null);
-    }
-  }
-
-  const code: CSSProperties = { fontFamily: MONO, fontSize: 12 };
-
-  return (
-    <div style={{ flex: 1, minHeight: 0, overflow: "auto", borderTop: "1px solid var(--line)", padding: "20px 20px 24px", display: "flex", flexDirection: "column", gap: 28 }}>
-      <section aria-label="SSH agent on this computer" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <h2 style={sectionTitle}>SSH agent on this computer</h2>
-          {local?.agent && <span style={{ fontSize: 12, color: "var(--text-2)" }}>{AGENT_NAMES[local.agent] ?? local.agent}, {plural(local.keys.length, "key")}</span>}
-          <div style={{ flex: 1 }} />
-          <button type="button" onClick={() => void load()} disabled={loading} style={{ ...outlineBtn, ...disabledLook(loading) }}>
-            <RefreshIcon size={14} />
-            <Stable text={loading ? "Checking…" : "Refresh"} alts={["Refresh", "Checking…"]} />
-          </button>
-        </div>
-        {local === null ? (
-          <p style={{ margin: 0, color: "var(--text-2)" }}>Looking for an SSH agent…</p>
-        ) : !local.agent ? (
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "12px 14px", border: "1px solid var(--line)", borderRadius: 8, lineHeight: 1.5, color: "var(--text-2)" }}>
-            <span style={{ display: "flex", color: "var(--warn)", marginTop: 2 }}><WarningIcon size={14} /></span>
-            <span>
-              <span style={{ color: "var(--text)" }}>No SSH agent found.</span>{" "}
-              {IS_MAC ? (
-                <>Kestral uses the agent from <code style={code}>SSH_AUTH_SOCK</code>. Load your keys with <code style={code}>ssh-add</code>, then refresh.</>
-              ) : (
-                <>Start the OpenSSH Authentication Agent service (or run <code style={code}>Start-Service ssh-agent</code> as administrator) or open Pageant, add your keys with <code style={code}>ssh-add</code>, then refresh.</>
-              )}
-            </span>
-          </div>
-        ) : local.error ? (
-          <p style={errLine}>{local.error}</p>
-        ) : local.keys.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--text-2)", lineHeight: 1.5 }}>The agent is running but holds no keys. Add one with <code style={code}>ssh-add</code>, then refresh.</p>
-        ) : (
-          <table style={{ width: "calc(100% + 40px)", margin: "0 -20px", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th scope="col" style={{ ...th, paddingLeft: 20 }}>Key</th>
-                <th scope="col" style={th}>Type</th>
-                <th scope="col" style={th}>Fingerprint</th>
-                <th scope="col" style={{ width: 60, padding: 0, borderBottom: "1px solid var(--line)" }}><span style={srOnly}>Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {local.keys.map((k) => {
-                const inVault = vaultByFp.get(k.fingerprint);
-                return (
-                  <tr key={k.fingerprint} onContextMenu={(e) => keyMenu.openAt(e, k.fingerprint)}>
-                    <td style={{ ...cell, height: 40, paddingLeft: 20 }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{k.comment || <span style={{ fontWeight: 400, color: "var(--text-3)" }}>No comment</span>}</span>
-                        {inVault && (
-                          <button type="button" onClick={() => p.onShowKey(inVault)} title="Also in your vault" style={{ ...chip, height: 20, cursor: "pointer" }}>
-                            <KeyIcon size={12} />
-                            {inVault}
-                          </button>
-                        )}
-                      </span>
-                    </td>
-                    <td style={{ ...cell, whiteSpace: "nowrap" }}>{k.algorithm}{k.bits ? ` ${k.bits}` : ""}</td>
-                    <td style={{ ...cell, maxWidth: 0, width: "45%" }}>
-                      <code title={k.fingerprint} style={{ display: "block", ...code, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }}>{k.fingerprint}</code>
-                    </td>
-                    <td style={{ ...cell, padding: "0 20px 0 8px" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2 }}>
-                        <button type="button" aria-label="Copy public key" title={copied === k.fingerprint ? "Copied" : "Copy public key"} onClick={() => void copyPub(k)} style={{ ...iconBtn, color: copied === k.fingerprint ? "var(--ok)" : "var(--text-2)" }}>
-                          {copied === k.fingerprint ? <CheckIcon size={14} /> : <CopyIcon />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
-          <span style={{ fontSize: 12, color: "var(--text-2)", marginRight: 4 }}>{agentHosts.length > 0 ? "Hosts that sign in with the agent" : "No host signs in with the agent. Pick SSH agent as the sign-in method in the host editor."}</span>
-          {agentHosts.map((h) => <HostChip key={h.id} host={h} onEditHost={p.onEditHost} />)}
-        </div>
-      </section>
-
-      <section aria-label="Vault agent" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-          <h2 style={sectionTitle}>Vault agent</h2>
-          <span style={{ fontSize: 12, color: "var(--text-2)" }}>Forwarding hosts sign with vault keys that never leave Kestral</span>
-        </div>
-
-        {forwarding.length === 0 ? (
-          <p style={{ margin: 0, color: "var(--text-2)" }}>No host forwards vault keys. Turn it on per host in the host editor.</p>
-        ) : (
-          <table style={{ width: "calc(100% + 40px)", margin: "0 -20px", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th scope="col" style={{ ...th, paddingLeft: 20 }}>Host</th>
-                <th scope="col" style={{ ...th, paddingRight: 20 }}>Forwarded keys</th>
-              </tr>
-            </thead>
-            <tbody>
-              {forwarding.map((h) => (
-                <tr key={h.id} onContextMenu={(e) => hostMenu.openAt(e, h.id)}>
-                  <td style={{ ...cell, height: 48, width: "35%", paddingLeft: 20 }}>
-                    <HostName host={h} onEditHost={p.onEditHost} />
-                    <div style={{ fontSize: 12, color: "var(--text-2)", overflowWrap: "anywhere" }}>{h.username ? `${h.username}@` : ""}{h.hostname}</div>
-                  </td>
-                  <td style={{ ...cell, paddingRight: 20 }}>
-                    {h.agent_keys.length === 0 ? (
-                      <span style={warnText}>
-                        <WarningIcon size={14} />
-                        No keys picked, so nothing is forwarded.
-                      </span>
-                    ) : (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 0" }}>
-                        {h.agent_keys.map((id) => {
-                          const kind = p.secrets.find((s) => s.id === id)?.kind ?? null;
-                          if (kind === null) {
-                            return (
-                              <span key={id} title="Not in your vault, so nothing is forwarded for it." style={{ ...chip, color: "var(--err)" }}>
-                                <WarningIcon size={12} />
-                                {id} (missing)
-                              </span>
-                            );
-                          }
-                          if (kind !== "private_key") {
-                            return (
-                              <span key={id} title="This is a password, not a private key, so nothing is forwarded for it." style={{ ...chip, color: "var(--warn)" }}>
-                                <WarningIcon size={12} />
-                                {id} (not a key)
-                              </span>
-                            );
-                          }
-                          const inf = p.info[id];
-                          const problem = inf && !inf.ok ? "This key cannot be read." : inf?.ok && inf.encrypted ? "This key is locked by its passphrase. Unlock it on the Keys tab." : "";
-                          return (
-                            <button key={id} type="button" onClick={() => p.onShowKey(id)} title={problem || "Show key"} style={{ ...chip, cursor: "pointer", color: problem ? "var(--warn)" : "var(--text)" }}>
-                              {problem ? <WarningIcon size={12} /> : <KeyIcon size={12} />}
-                              {id}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <ItemMenu
-        menu={keyMenu}
-        label="Agent key actions"
-        items={(key, fromButton) => {
-          const k = local?.keys.find((x) => x.fingerprint === key);
-          if (!k) return [];
-          const inVault = vaultByFp.get(k.fingerprint);
-          return [
-            !fromButton && { label: "Copy public key", onSelect: () => copyPub(k) },
-            !!inVault && { label: "Show in vault", onSelect: () => p.onShowKey(inVault) },
-          ];
-        }}
-      />
-      <ItemMenu
-        menu={hostMenu}
-        label="Host actions"
-        items={(key) => {
-          const h = forwarding.find((x) => x.id === key);
-          return [h && { label: "Edit host…", disabled: !p.onEditHost, onSelect: () => p.onEditHost?.(h) }];
-        }}
-      />
-    </div>
-  );
-}
 
 /* ---------- dialogs ---------- */
 
-/** A dialog on the shared modal layer: topmost-only Escape, focus trap and focus restore. */
-function Modal(p: { label: string; onClose(): void; dismissable?: boolean; dirty?: boolean; alert?: boolean; width?: number; initialFocus?: RefObject<HTMLElement | null>; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  const z = useModalLayer(ref, { onEscape: p.onClose, initialFocus: p.initialFocus });
-  const [top, setTop] = useState(24);
-  useLayoutEffect(() => {
-    const place = () => setTop(Math.max(24, Math.round((window.innerHeight - (ref.current?.offsetHeight ?? 0)) / 2)));
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, []);
-  return (
-    <Overlay z={z} align="flex-start" padding={`${top}px 16px 24px`} onBackdrop={p.dismissable === false || p.dirty ? undefined : p.onClose}>
-      <section
-        ref={ref}
-        role={p.alert ? "alertdialog" : "dialog"}
-        aria-modal="true"
-        aria-label={p.label}
-        tabIndex={-1}
-        style={{ width: p.width ?? 440, maxWidth: "100%", maxHeight: "100%", overflow: "auto", display: "flex", flexDirection: "column", gap: 16, padding: 24, borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", boxSizing: "border-box", outline: "none" }}
-      >
-        {p.children}
-      </section>
-    </Overlay>
-  );
-}
-
-/** Primary action comes first on Windows and last on macOS. */
-function Actions({ primary, cancel, err = "" }: { primary: ReactNode; cancel: ReactNode; err?: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-      <p role="alert" title={err || undefined} style={errSlot}>{err}</p>
-      {IS_MAC ? <>{cancel}{primary}</> : <>{primary}{cancel}</>}
-    </div>
-  );
-}
-
 function CancelButton({ onClick, disabled, label = "Cancel", btnRef }: { onClick(): void; disabled?: boolean; label?: string; btnRef?: RefObject<HTMLButtonElement | null> }) {
-  return <button ref={btnRef} type="button" onClick={onClick} disabled={disabled} style={{ ...pageBtn, padding: "0 14px", ...disabledLook(!!disabled) }}><Stable text={label} alts={["Cancel", "Close"]} /></button>;
+  return <button ref={btnRef} type="button" onClick={onClick} disabled={disabled} style={{ ...pageBtn, padding: "0 14px" }}><Stable text={label} alts={["Cancel", "Close"]} /></button>;
 }
 
 function FormFrame(p: {
@@ -1730,7 +1401,7 @@ function FormFrame(p: {
   useLeave(!!p.inline && p.onLeave);
   const off = p.busy || !p.canSubmit;
   const primary = (
-    <button type="submit" disabled={off} title={p.submitTitle} style={{ ...primaryBtn, ...(p.inline ? null : { padding: "0 16px" }), ...disabledLook(off) }}>
+    <button type="submit" disabled={off} title={p.submitTitle} style={{ ...primaryBtn, ...(p.inline ? null : { padding: "0 16px" }) }}>
       <Stable text={p.busy ? p.busyLabel : p.label} alts={[p.label, p.busyLabel]} />
     </button>
   );
@@ -1758,19 +1429,21 @@ function FormFrame(p: {
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <p role="alert" title={p.err || undefined} style={{ ...oneLine, margin: 0, height: 18, fontSize: 12, lineHeight: "18px", color: "var(--err)" }}>{p.err}</p>
         <EditFooter left={p.left}>
-          <button type="button" onClick={p.onCancel} disabled={p.busy} style={{ ...pageBtn, ...disabledLook(p.busy) }}>Cancel</button>
+          <button type="button" onClick={p.onCancel} disabled={p.busy} style={pageBtn}>Cancel</button>
           {primary}
         </EditFooter>
       </div>,
     );
   }
   return (
-    <Modal label={p.title} onClose={() => !p.busy && p.onCancel()} dirty={p.dirty} width={p.width}>
-      <div>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{p.title}</h2>
-        {p.intro && <p style={{ margin: "6px 0 0", color: "var(--text-2)", lineHeight: 1.5 }}>{p.intro}</p>}
-      </div>
-      {form(p.children, <Actions err={p.err} primary={primary} cancel={<CancelButton onClick={p.onCancel} disabled={p.busy} />} />)}
+    <Modal title={p.title} description={p.intro} busy={p.busy} dismissable={!p.dirty} width={p.width} onClose={p.onCancel}>
+      {form(
+        p.children,
+        <Actions left={<p role="alert" title={p.err || undefined} style={errSlot}>{p.err}</p>}>
+          <CancelButton onClick={p.onCancel} disabled={p.busy} />
+          {primary}
+        </Actions>,
+      )}
     </Modal>
   );
 }
@@ -1785,75 +1458,10 @@ function NewKey(p: { taken: string[]; onCancel(): void; onDone(id: string): Prom
   }, [method]);
   const head = (
     <div ref={headRef}>
-      <Segmented<"generate" | "import"> label="How to add the key" value={method} options={[{ id: "generate", label: "Generate" }, { id: "import", label: "Import" }]} onChange={setMethod} />
+      <Segmented<"generate" | "import"> label="How to add the key" value={method} options={[{ value: "generate", label: "Generate" }, { value: "import", label: "Import" }]} onChange={setMethod} />
     </div>
   );
   return method === "generate" ? <GenerateDialog inline head={head} taken={p.taken} onClose={p.onCancel} onDone={p.onDone} /> : <ImportDialog inline head={head} taken={p.taken} onClose={p.onCancel} onDone={p.onDone} />;
-}
-
-/** Destructive confirmation with a formatted message. Escape only, and focus starts on Cancel. */
-function RichConfirm(p: { title: string; message: ReactNode; confirmLabel: string; busyLabel: string; onConfirm(): Promise<void>; onClose(): void }) {
-  const alive = useAlive();
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const close = () => {
-    if (!busy) p.onClose();
-  };
-  async function run() {
-    if (busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      await p.onConfirm();
-      if (alive.current) p.onClose();
-    } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    if (err) cancelRef.current?.focus();
-  }, [err]);
-  return (
-    <Modal label={p.title} onClose={close} dismissable={false} alert initialFocus={cancelRef}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{p.title}</h2>
-      <div style={{ color: "var(--text-2)", lineHeight: 1.5, overflowWrap: "anywhere" }}>{p.message}</div>
-      <Actions
-        err={err}
-        primary={
-          <button type="button" onClick={run} disabled={busy} style={{ ...dangerOutlineBtn, padding: "0 14px", ...disabledLook(busy) }}>
-            <Stable text={busy ? p.busyLabel : p.confirmLabel} alts={[p.confirmLabel, p.busyLabel]} />
-          </button>
-        }
-        cancel={<CancelButton btnRef={cancelRef} onClick={close} disabled={busy} />}
-      />
-    </Modal>
-  );
-}
-
-function Segmented<T extends string>(p: { label: string; value: T; options: { id: T; label: string }[]; onChange(v: T): void; disabled?: boolean }) {
-  return (
-    <div role="radiogroup" aria-label={p.label} style={{ display: "inline-flex", padding: 2, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)" }}>
-      {p.options.map((o) => {
-        const on = p.value === o.id;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            disabled={p.disabled}
-            onClick={() => p.onChange(o.id)}
-            style={{ height: 28, padding: "0 12px", border: 0, borderRadius: 4, background: on ? "var(--bg)" : "transparent", boxShadow: on ? "0 0 0 1px var(--line)" : "none", color: on ? "var(--text)" : "var(--text-2)", cursor: p.disabled ? "default" : "pointer" }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 export function GenerateDialog(p: { taken: string[]; inline?: boolean; head?: ReactNode; onClose(): void; onDone(id: string): Promise<void> }) {
@@ -1935,7 +1543,7 @@ export function GenerateDialog(p: { taken: string[]; inline?: boolean; head?: Re
         <div style={{ gridColumn: "1 / -1" }}>
           <span style={fieldLabel} id="gk-algo">Algorithm</span>
           <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32 }}>
-            <Segmented label="Algorithm" value={family} disabled={busy} options={FAMILIES.map((f) => ({ id: f.id, label: f.label }))} onChange={pickFamily} />
+            <Segmented label="Algorithm" value={family} disabled={busy} options={FAMILIES.map((f) => ({ value: f.id, label: f.label }))} onChange={pickFamily} />
             {fam.sizes.length > 1 && (
               <Select aria-label="Key size" value={algo} disabled={busy} onChange={(e) => setAlgo(e.target.value as KeyAlgorithm)} style={{ ...field, width: "auto", height: 32, padding: "0 8px" }}>
                 {fam.sizes.map((s) => (
@@ -2131,8 +1739,8 @@ export function ImportDialog(p: { taken: string[]; inline?: boolean; head?: Reac
         style={{ display: "flex", flexDirection: "column", gap: p.inline ? 16 : 14 }}
       >
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button type="button" onClick={fromFile} disabled={!!busy} style={{ ...pageBtn, ...disabledLook(!!busy) }}><Stable text={busy === "file" ? "Reading…" : "Choose file…"} alts={["Choose file…", "Reading…"]} /></button>
-        <button type="button" onClick={fromClipboard} disabled={!!busy} style={{ ...pageBtn, ...disabledLook(!!busy) }}><Stable text={busy === "paste" ? "Reading…" : "Paste from clipboard"} alts={["Paste from clipboard", "Reading…"]} /></button>
+        <button type="button" onClick={fromFile} disabled={!!busy} style={pageBtn}><Stable text={busy === "file" ? "Reading…" : "Choose file…"} alts={["Choose file…", "Reading…"]} /></button>
+        <button type="button" onClick={fromClipboard} disabled={!!busy} style={pageBtn}><Stable text={busy === "paste" ? "Reading…" : "Paste from clipboard"} alts={["Paste from clipboard", "Reading…"]} /></button>
       </div>
       <div style={{ height: 78, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-sunken)", boxSizing: "border-box" }}>
       {locked ? (
@@ -2161,7 +1769,7 @@ export function ImportDialog(p: { taken: string[]; inline?: boolean; head?: Reac
               }}
               style={{ ...field, flex: 1, width: "auto" }}
             />
-            <button type="button" onClick={() => void unlock()} disabled={!pass || !!busy} style={{ ...pageBtn, ...disabledLook(!pass || !!busy) }}><Stable text={busy === "unlock" ? "Unlocking…" : "Unlock"} alts={["Unlock", "Unlocking…"]} /></button>
+            <button type="button" onClick={() => void unlock()} disabled={!pass || !!busy} style={pageBtn}><Stable text={busy === "unlock" ? "Unlocking…" : "Unlock"} alts={["Unlock", "Unlocking…"]} /></button>
           </div>
         </>
       ) : loaded ? (
@@ -2234,7 +1842,7 @@ function UnlockBanner(p: { id: string; onUnlocked(): void }) {
         style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
       >
         <input type="password" aria-label="Key passphrase" placeholder="Passphrase" value={pass} disabled={busy} onChange={(e) => { setPass(e.target.value); setErr(""); }} style={{ ...field, flex: "1 1 200px", width: "auto" }} />
-        <button type="submit" disabled={!pass || busy} style={{ ...pageBtn, ...disabledLook(!pass || busy) }}><Stable text={busy ? "Unlocking…" : "Unlock key"} alts={["Unlock key", "Unlocking…"]} /></button>
+        <button type="submit" disabled={!pass || busy} style={pageBtn}><Stable text={busy ? "Unlocking…" : "Unlock key"} alts={["Unlock key", "Unlocking…"]} /></button>
       </form>
       <p role="alert" style={{ ...errLine, minHeight: 17 }}>{err}</p>
     </div>
@@ -2278,13 +1886,13 @@ function ExportKeyDialog(p: { id: string; onClose(): void; onDone(path: string, 
   }
 
   return (
-    <Modal label="Export private key" onClose={() => !busy && p.onClose()} dirty={pass !== "" || repeat !== ""}>
-      <div>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Export private key</h2>
-        <p style={{ margin: "6px 0 0", color: "var(--text-2)", lineHeight: 1.5, overflowWrap: "anywhere" }}>
-          Writes the private key of <strong style={{ color: "var(--text)" }}>{p.id}</strong> to a file. Anyone with the file can sign in where this key is trusted.
-        </p>
-      </div>
+    <Modal
+      title="Export private key"
+      description={<>Writes the private key of <strong style={{ color: "var(--text)" }}>{p.id}</strong> to a file. Anyone with the file can sign in where this key is trusted.</>}
+      busy={busy}
+      dismissable={pass === "" && repeat === ""}
+      onClose={p.onClose}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -2298,14 +1906,13 @@ function ExportKeyDialog(p: { id: string; onClose(): void; onDone(path: string, 
         </div>
         <div>
           <label style={fieldLabel} htmlFor="ex-repeat">Repeat passphrase</label>
-          <input id="ex-repeat" type="password" autoComplete="new-password" value={repeat} disabled={busy || !pass} onChange={(e) => { setRepeat(e.target.value); setErr(""); }} style={{ ...field, ...disabledLook(!pass) }} />
+          <input id="ex-repeat" type="password" autoComplete="new-password" value={repeat} disabled={busy || !pass} onChange={(e) => { setRepeat(e.target.value); setErr(""); }} style={{ ...field, opacity: pass ? 1 : 0.5 }} />
         </div>
         <p style={{ ...oneLine, margin: 0, fontSize: 12, color: pass ? "var(--text-3)" : "var(--warn)" }}>{pass ? "The file is encrypted with this passphrase." : "Without a passphrase the file holds the key unencrypted."}</p>
-        <Actions
-          err={err}
-          primary={<button type="submit" disabled={busy} style={{ ...primaryBtn, padding: "0 16px", ...disabledLook(busy) }}><Stable text={busy ? "Exporting…" : "Choose file…"} alts={["Choose file…", "Exporting…"]} /></button>}
-          cancel={<CancelButton onClick={p.onClose} disabled={busy} />}
-        />
+        <Actions left={<p role="alert" title={err || undefined} style={errSlot}>{err}</p>}>
+          <CancelButton onClick={p.onClose} disabled={busy} />
+          <button type="submit" disabled={busy} style={{ ...primaryBtn, padding: "0 16px" }}><Stable text={busy ? "Exporting…" : "Choose file…"} alts={["Choose file…", "Exporting…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -2315,7 +1922,7 @@ const NEW_PASSWORD = "\tnew";
 
 function DeleteButton({ label, onClick, blocked }: { label: string; onClick(): void; blocked?: string }) {
   return (
-    <button type="button" onClick={onClick} disabled={!!blocked} title={blocked} style={{ ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)", ...disabledLook(!!blocked) }}>
+    <button type="button" onClick={onClick} disabled={!!blocked} title={blocked} style={dangerBtn}>
       <TrashIcon />
       {label}
     </button>
@@ -2425,9 +2032,9 @@ function IdentityForm(p: { identity: Identity | null; identities: Identity[]; ke
           value={kind}
           disabled={busy}
           options={[
-            { id: "key", label: "Key" },
-            { id: "password", label: "Password" },
-            { id: "agent", label: "SSH agent" },
+            { value: "key", label: "Key" },
+            { value: "password", label: "Password" },
+            { value: "agent", label: "SSH agent" },
           ]}
           onChange={(k) => {
             setKind(k);
@@ -2486,7 +2093,7 @@ function IdentityForm(p: { identity: Identity | null; identities: Identity[]; ke
           )}
         </div>
       )}
-      {kind === "agent" && <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)", lineHeight: 1.5 }}>Signs in with the keys of the SSH agent running on this computer. The Agent tab shows which keys it holds.</p>}
+      {kind === "agent" && <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)", lineHeight: 1.5 }}>Signs in with the keys of the SSH agent running on this computer.</p>}
     </FormFrame>
   );
 }
@@ -2575,8 +2182,7 @@ function ShowPrivateKeyDialog(p: { id: string; onClose(): void }) {
       .catch((e) => alive.current && setErr(errText(e)));
   }, [p.id, alive]);
   return (
-    <Modal label="Private key" onClose={p.onClose} width={560} initialFocus={closeRef}>
-      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{p.id}</h2>
+    <Modal title={p.id} width={560} initialFocus={closeRef} onClose={p.onClose}>
       <pre data-selectable style={{ margin: 0, height: 260, overflow: "auto", padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", fontFamily: MONO, fontSize: 11, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: err ? "var(--err)" : "var(--text)" }}>
         {err || pem || ""}
       </pre>
@@ -2590,12 +2196,12 @@ function ShowPrivateKeyDialog(p: { id: string; onClose(): void }) {
               .then(() => alive.current && flash())
               .catch((e) => alive.current && setErr(errText(e)));
           }}
-          style={{ ...outlineBtn, ...disabledLook(!pem) }}
+          style={smallBtn}
         >
           {copied ? <CheckIcon size={14} /> : <CopyIcon />}
           <Stable text={copied ? "Copied" : "Copy"} alts={["Copy", "Copied"]} />
         </button>
-        <button ref={closeRef} type="button" onClick={p.onClose} style={outlineBtn}>
+        <button ref={closeRef} type="button" onClick={p.onClose} style={smallBtn}>
           Close
         </button>
       </div>

@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
 import type { ApprovalRequest, Host, HostKeyChanged, HostKeyRequest, Identity, KnownHostEntry, NewHost, Snippet } from "./api";
 import { usePrefs } from "./lib/prefs";
-import { rememberUpdate } from "./lib/updateLock";
+import { announceUpdate, onUpdateAnnounced, rememberUpdate } from "./lib/updateLock";
 import { Shell, type Tab } from "./ui/Shell";
 import { IS_MAC, MONO, errText, readJson, writeJson, type SectionId, type Status } from "./ui/mock";
 import { CloseIcon } from "./ui/icons";
@@ -48,10 +48,10 @@ import { KnownHostsScreen } from "./ui/screens/KnownHostsScreen";
 import { AiScreen } from "./ui/screens/AiScreen";
 import { LogsScreen } from "./ui/screens/LogsScreen";
 import { WelcomeScreen } from "./ui/screens/WelcomeScreen";
-import { SettingsScreen, showSettingsPage } from "./ui/screens/SettingsScreen";
+import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { CommandPalette, type PaletteAction } from "./ui/overlays/CommandPalette";
-import { AiStoppedDialog, ApprovalDialog, ConfirmDialog, HostKeyChangedDialog, HostKeyDialog, TrayOnboardingDialog, VisibleLine } from "./ui/overlays/Dialogs";
-import { whenLeft } from "./ui/kit";
+import { AiStoppedDialog, ApprovalDialog, ConfirmDialog, HostKeyChangedDialog, HostKeyDialog, VisibleLine } from "./ui/overlays/Dialogs";
+import { iconBtn, pageBtn, whenLeft } from "./ui/kit";
 
 // ------------------------------------------------------------------ theme
 
@@ -90,32 +90,6 @@ export default function RealApp() {
     void refreshVault();
   }, [refreshVault]);
 
-  const [askTray, setAskTray] = useState(false);
-  const stopAsking = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const s = await api.settingsGet();
-        if (s.onboarded || !alive) return;
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        const off = await getCurrentWindow().onCloseRequested((e) => {
-          e.preventDefault();
-          setAskTray(true);
-        });
-        if (alive) stopAsking.current = off;
-        else off();
-      } catch {
-        /* not running under Tauri */
-      }
-    })();
-    return () => {
-      alive = false;
-      stopAsking.current?.();
-      stopAsking.current = null;
-    };
-  }, []);
-
   const cls = theme === "light" ? "t-light" : "t-dark";
   const screen =
     exists === null ? (
@@ -128,26 +102,7 @@ export default function RealApp() {
         onLocked={refreshVault}
       />
     );
-  return (
-    <>
-      {screen}
-      {askTray && (
-        <div className={cls} style={{ display: "contents" }}>
-          <TrayOnboardingDialog
-            onChoose={async (tray) => {
-              await api.settingsSetMinimizeToTray(tray);
-              await api.settingsSetOnboarded();
-              stopAsking.current?.();
-              stopAsking.current = null;
-              setAskTray(false);
-              const { getCurrentWindow } = await import("@tauri-apps/api/window");
-              await getCurrentWindow().close();
-            }}
-          />
-        </div>
-      )}
-    </>
-  );
+  return screen;
 }
 
 // ------------------------------------------------------------------ toasts
@@ -162,7 +117,7 @@ function Toasts({ items, onDismiss }: { items: Toast[]; onDismiss: (id: number) 
         <div key={t.id} role={t.kind === "error" ? "alert" : "status"} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 10px 10px 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", fontSize: 12 }}>
           <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 5, flex: "none", borderRadius: "50%", background: t.kind === "error" ? "var(--err)" : t.kind === "ok" ? "var(--ok)" : "var(--accent)" }} />
           <span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{t.text}</span>
-          <button type="button" aria-label="Dismiss" onClick={() => onDismiss(t.id)} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" }}>
+          <button type="button" aria-label="Dismiss" onClick={() => onDismiss(t.id)} style={{ ...iconBtn, width: 20, height: 20 }}>
             <CloseIcon />
           </button>
         </div>
@@ -214,7 +169,7 @@ function AiHostFacts({ hosts, all, identities }: { hosts: Host[]; all: Host[]; i
 
 // ------------------------------------------------------------------ workspace
 
-type Session = { tabId: string; kind: "terminal" | "sftp"; host: Host; status: Status; layout?: Layout; focus?: string; zoom?: string | null; broadcast?: boolean; openSeq?: number };
+type Session = { tabId: string; kind: "terminal" | "sftp"; host: Host; status: Status; layout?: Layout; focus?: string; zoom?: string | null; broadcast?: boolean; openSeq?: number; shown?: string };
 type EditorState = { host: Host | null; prefill?: Partial<NewHost>; connectAfterSave?: boolean; seq?: number };
 type Confirm = { title: string; message: string; confirmLabel?: string; danger?: boolean; guarded?: boolean; width?: number; body?: ReactNode; onConfirm: () => void | Promise<void> };
 
@@ -272,7 +227,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   const [changedKeys, setChangedKeys] = useState<(HostKeyChanged & { at: number })[]>([]);
   const [changedOpen, setChangedOpen] = useState<{ info: HostKeyChanged; saved: KnownHostEntry[] } | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
-  const [settingsKey, setSettingsKey] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(0);
   const autostarted = useRef(false);
@@ -349,7 +303,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
     })();
   }, [loaded, hostsError, hosts, toast]);
 
-  // Startup checks: data warnings, tray onboarding, updates.
+  // Startup checks: data warnings, updates.
   useEffect(() => {
     let alive = true;
     api
@@ -360,18 +314,19 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       try {
         const { check } = await import("@tauri-apps/plugin-updater");
         const u = await check();
-        if (alive && u) {
-          rememberUpdate(u);
-          setUpdateReady(true);
-        }
+        if (!alive) return;
+        if (u) rememberUpdate(u);
+        announceUpdate(!!u);
       } catch {
         /* offline or updater unavailable */
       }
     };
+    const off = onUpdateAnnounced(setUpdateReady);
     void checkUpdate();
     const every = window.setInterval(() => void checkUpdate(), 6 * 60 * 60 * 1000);
     return () => {
       alive = false;
+      off();
       window.clearInterval(every);
     };
   }, [toast]);
@@ -489,10 +444,11 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   sessionsRef.current = sessions;
   const sftpUnsaved = useRef(new Map<string, string>());
   const openSftp = useCallback((host: Host) => {
-    const open = sessionsRef.current.find((s) => s.kind === "sftp" && s.host.id === host.id);
+    const shown = sessionsRef.current.find((s) => s.kind === "sftp" && s.shown === host.id);
+    const open = shown ?? sessionsRef.current.find((s) => s.kind === "sftp" && s.host.id === host.id);
     if (open) {
       leaveVault(() => {
-        setSessions((ss) => ss.map((s) => (s.tabId === open.tabId ? { ...s, openSeq: (s.openSeq ?? 0) + 1 } : s)));
+        if (!shown) setSessions((ss) => ss.map((s) => (s.tabId === open.tabId ? { ...s, openSeq: (s.openSeq ?? 0) + 1 } : s)));
         setActiveTab(open.tabId);
       });
       return;
@@ -828,7 +784,10 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
 
   const activeSession = sessions.find((s) => s.tabId === activeTab);
   const pasteSession = lastTerminal ? sessions.find((s) => s.tabId === lastTerminal) : undefined;
-  const tabHost = (s: Session): Host => (s.kind === "terminal" && s.focus ? (hosts.find((h) => h.id === specs[s.focus ?? ""]?.hostId) ?? s.host) : s.host);
+  const tabHost = (s: Session): Host => {
+    const id = s.kind === "sftp" ? s.shown : s.focus ? specs[s.focus]?.hostId : undefined;
+    return hosts.find((h) => h.id === id) ?? s.host;
+  };
 
   function splitActive(host?: Host) {
     if (activeSession?.kind === "terminal" && splitPane(activeSession.tabId, { hostId: host?.id, side: "right" })) return;
@@ -1192,7 +1151,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, minHeight: 0, padding: 24, color: "var(--text-2)" }}>
         <div style={{ color: "var(--err)" }}>Could not load your hosts.</div>
         <div style={{ fontSize: 12, maxWidth: 480, textAlign: "center", wordBreak: "break-word" }}>{hostsError}</div>
-        <button type="button" onClick={() => void refreshHosts()} style={{ height: 32, padding: "0 14px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: "pointer" }}>
+        <button type="button" onClick={() => void refreshHosts()} style={pageBtn}>
           Retry
         </button>
       </main>
@@ -1242,7 +1201,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       />
     );
   else if (section === "ai") sectionBody = <AiScreen hosts={hosts} onHostsChanged={refreshHosts} />;
-  else if (section === "settings") sectionBody = <SettingsScreen key={settingsKey} onVaultImported={refreshAll} onVaultReset={onLocked} />;
+  else if (section === "settings") sectionBody = <SettingsScreen onVaultImported={refreshAll} onVaultReset={onLocked} />;
   else sectionBody = <LogsScreen />;
 
   const box = (visible: boolean): CSSProperties => ({ position: "absolute", inset: 0, display: visible ? "flex" : "none", flexDirection: "column", minHeight: 0, minWidth: 0 });
@@ -1256,11 +1215,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       activeTab={activeTab}
       sidebarOpen={sidebarOpen}
       updateReady={updateReady}
-      onUpdate={() => {
-        showSettingsPage("About");
-        setSettingsKey((k) => k + 1);
-        goSection("settings");
-      }}
       onToggleSidebar={() => setSidebarOpen((o) => !o)}
       onSelectSection={goSection}
       onDragTab={(e, id, label) => startDrag(e, { kind: "tab", tabId: id }, label)}
@@ -1273,19 +1227,19 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
       onLock={lock}
     >
       <div ref={contentRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
-        <div key={section} data-anim="screen" style={box(activeTab === "vault")}>{sectionBody}</div>
+        <div key={section} style={box(activeTab === "vault")}>{sectionBody}</div>
         {sessions
           .filter((s) => s.kind === "sftp")
           .map((s) => (
-            <div key={`sftp-${s.tabId}`} data-anim="screen" style={box(activeTab === s.tabId)}>
+            <div key={`sftp-${s.tabId}`} style={box(activeTab === s.tabId)}>
               <SftpScreen
                 hosts={hosts}
                 host={s.host}
                 active={activeTab === s.tabId}
                 openRequest={s.openSeq}
-                onStatus={(st) => {
+                onStatus={(st, shown) => {
                   const next: Status = st === "connected" ? "ok" : st === "error" ? "err" : st === "closed" ? "idle" : "warn";
-                  patchTab(s.tabId, (x) => (x.status === next ? null : { status: next }));
+                  patchTab(s.tabId, (x) => (x.status === next && x.shown === shown ? null : { status: next, shown }));
                 }}
                 onUnsavedChange={(why) => {
                   if (why) sftpUnsaved.current.set(s.tabId, why);

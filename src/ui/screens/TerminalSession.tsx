@@ -4,6 +4,7 @@ import type { Host } from "../../api";
 import { termBus } from "../termBus";
 import type { PaneStage, SessionStatus } from "../termBus";
 import { CloseIcon, CollapseIcon, DotsIcon, RefreshIcon } from "../icons";
+import { iconBtn } from "../kit";
 import { MAX_PANES, dnd, equalShare, leaves, paneHost, paneStore, shape } from "../panes";
 import type { Layout, PaneSpec, Side, Zone } from "../panes";
 import { ItemMenu, useMenu } from "../Menu";
@@ -223,7 +224,7 @@ function PaneHeader({
     return () => window.clearTimeout(t);
   }, [bell]);
   const lit = focused || flash;
-  const btn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: 20, height: 20, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--term-dim)", cursor: "pointer" };
+  const btn: CSSProperties = { ...iconBtn, width: 20, height: 20, color: "var(--term-dim)" };
   return (
     <div
       onMouseDown={onMouseDown}
@@ -259,7 +260,7 @@ function PaneHeader({
       >
         <DotsIcon size={13} />
       </button>
-      <button type="button" data-pane-close aria-label={`Close pane ${index + 1}`} title={multi ? "Close pane" : "Close pane and tab"} onClick={onClose} style={btn}>
+      <button type="button" aria-label={`Close pane ${index + 1}`} title={multi ? "Close pane" : "Close pane and tab"} onClick={onClose} style={btn}>
         <CloseIcon />
       </button>
     </div>

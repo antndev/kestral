@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, ReactNode, RefObject, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CSSProperties, FormEvent, ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { save as saveDialog, open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -7,25 +7,17 @@ import type { ImportReport } from "../../api";
 import { exportPrefs, usePrefs, THEMES } from "../../lib/prefs";
 import type { BellMode, CursorStyle, RightClickMode, Theme } from "../../lib/prefs";
 import { TERMINAL_THEMES, resolveTerminalTheme } from "../../lib/terminal-themes";
-import { IS_MAC, MOD, MONO, SANS, errText, fontInstalled, readJson, termFontStack, writeJson } from "../mock";
-import { CheckIcon, SearchIcon } from "../icons";
+import { IS_MAC, MOD, MONO, errText, fontInstalled, readJson, termFontStack, writeJson } from "../mock";
+import { CheckIcon } from "../icons";
 import { Markdown } from "../Markdown";
-import { Overlay, useModalLayer } from "../overlays/Dialogs";
+import { Modal } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { RESET_WORD, dangerBtn, useVaultReset } from "../LockScreen";
-import { RELEASES_URL, friendlyUpdateError, installUpdate, knownUpdate, rememberUpdate, updateLock } from "../../lib/updateLock";
+import { RESET_WORD, useVaultReset } from "../LockScreen";
+import { RELEASES_URL, announceUpdate, friendlyUpdateError, installUpdate, knownUpdate, onUpdateAnnounced, rememberUpdate, updateLock } from "../../lib/updateLock";
 import type { PendingUpdate, UpdatePhase } from "../../lib/updateLock";
-import { SegGroup, segItem } from "../SegGroup";
-import { ScreenHeader, navItem, pageBody, pageColumn, pageNav, pageTitle, useAlive, useNotice } from "../kit";
+import { Segmented } from "../SegGroup";
+import { Actions, ListFilter, ScreenHeader, Toggle, UpdateDot, blockRow, dangerBtn, field as inputStyle, group, linkBtn, navItem, oneLine, pageBody, pageBtn, pageColumn, pageNav, pageTitle, primaryBtn, row, rowBtn, rowHead, sub, useAlive, useNotice } from "../kit";
 import { Select } from "../Select";
-
-/* ---------- shared bits (also used by WelcomeScreen) ---------- */
-
-export const btnSecondary: CSSProperties = { height: 32, padding: "0 14px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: "pointer", whiteSpace: "nowrap", boxSizing: "border-box" };
-export const btnPrimary: CSSProperties = { height: 32, padding: "0 16px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap", boxSizing: "border-box" };
-export const inputStyle: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const disabledLook: CSSProperties = { opacity: 0.5, cursor: "default" };
-export const withDisabled = (base: CSSProperties, disabled: boolean): CSSProperties => (disabled ? { ...base, ...disabledLook } : base);
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -33,41 +25,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text-2)" }}>{label}</span>
       {children}
     </label>
-  );
-}
-
-/** Dialog buttons in platform order: the primary action comes first on Windows and Linux, last on macOS. */
-export function DialogActions({ primary, cancel }: { primary: ReactNode; cancel: ReactNode }) {
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-      {IS_MAC ? cancel : primary}
-      {IS_MAC ? primary : cancel}
-    </div>
-  );
-}
-
-/**
- * Dialog on the app's modal layer (topmost-only Escape, focus trap, focus restore).
- * While `busy`, Escape and the backdrop do nothing so a running operation can't be orphaned.
- */
-export function Modal({ title, description, width = 420, busy = false, initialFocus, onClose, children }: { title: string; description?: ReactNode; width?: number; busy?: boolean; initialFocus?: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  const titleId = useId();
-  const descId = useId();
-  const close = () => {
-    if (!busy) onClose();
-  };
-  const z = useModalLayer(ref, { onEscape: close, initialFocus });
-  return (
-    <Overlay z={z} onBackdrop={close}>
-      <section ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descId : undefined} aria-busy={busy} tabIndex={-1} style={{ width, maxWidth: "100%", maxHeight: "100%", display: "flex", flexDirection: "column", gap: 16, padding: 24, borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", boxSizing: "border-box", overflow: "auto", outline: "none", fontFamily: SANS, fontSize: 13, lineHeight: 1.4 }}>
-        <div>
-          <h2 id={titleId} style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{title}</h2>
-          {description && <p id={descId} style={{ margin: "6px 0 0", color: "var(--text-2)" }}>{description}</p>}
-        </div>
-        {children}
-      </section>
-    </Overlay>
   );
 }
 
@@ -119,10 +76,10 @@ function ChangeMasterDialog({ onClose, onChanged }: { onClose: () => void; onCha
           <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => { setRepeat(e.target.value); setErr(""); }} style={inputStyle} />
         </Field>
         <p role="alert" title={err || undefined} style={formErr}>{err}</p>
-        <DialogActions
-          primary={<button type="submit" disabled={!can} style={withDisabled(btnPrimary, !can)}><Stable text={busy ? "Changing…" : "Change password"} alts={["Change password", "Changing…"]} /></button>}
-          cancel={<button type="button" disabled={busy} onClick={onClose} style={withDisabled(btnSecondary, busy)}>Cancel</button>}
-        />
+        <Actions>
+          <button type="button" disabled={busy} onClick={onClose} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={!can} style={primaryBtn}><Stable text={busy ? "Changing…" : "Change password"} alts={["Change password", "Changing…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -133,20 +90,11 @@ function ChangeMasterDialog({ onClose, onChanged }: { onClose: () => void; onCha
 const PAGES = ["General", "Appearance", "Terminal", "Keyboard", "Vault and security", "About"] as const;
 type Page = (typeof PAGES)[number];
 const PAGE_KEY = "kestral-settings-page";
-export const showSettingsPage = (page: Page) => writeJson(PAGE_KEY, page);
 
-const row: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
-const blockRow: CSSProperties = { display: "grid", gap: 10, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
-const rowHead: CSSProperties = { flex: "1 1 220px", minWidth: 0 };
 const field: CSSProperties = { width: 240, height: 32, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
 const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", gap: 10 };
-const sub: CSSProperties = { margin: "2px 0 0", fontSize: 12, color: "var(--text-2)" };
-const oneLine: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-const ROW_BTN_W = 144;
-const rowBtn: CSSProperties = { width: ROW_BTN_W, height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
 const groupHead: CSSProperties = { margin: "18px 0 8px", fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
 const kbd: CSSProperties = { display: "inline-block", minWidth: 10, padding: "0 5px", border: "1px solid var(--line)", borderRadius: 4, fontFamily: "inherit", fontSize: 11, lineHeight: "18px", color: "var(--text-2)", textAlign: "center" };
-const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, fontSize: 12, cursor: "pointer" };
 
 // Same stack as the xterm instance in SshTerminal, so the preview matches the real sessions.
 const FONT_CHOICES = ["Cascadia Mono", "Cascadia Code", "Consolas", "JetBrains Mono", "Fira Code", "Source Code Pro", "SF Mono", "Menlo", "Courier New"];
@@ -209,27 +157,6 @@ function FontSelect({ value, onChange }: { value: string; onChange(v: string): v
       )}
       {custom && <span aria-live="polite" style={{ ...oneLine, height: 16, fontSize: 12, lineHeight: "16px", color: "var(--warn)" }}>{missing ? "Not installed, the system font is used." : ""}</span>}
     </div>
-  );
-}
-
-function Toggle({ on, onChange, labelledBy, disabled, title }: { on: boolean; onChange: (v: boolean) => void; labelledBy: string; disabled?: boolean; title?: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-labelledby={labelledBy} disabled={disabled} title={title} onClick={() => onChange(!on)} style={{ position: "relative", display: "block", width: 30, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? "var(--ok)" : "var(--light-ring)", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, flex: "none" }}>
-      <span aria-hidden="true" style={{ position: "absolute", top: 2, left: on ? 14 : 2, width: 14, height: 14, borderRadius: "50%", background: "#FFFFFF", transition: "left .12s" }} />
-    </button>
-  );
-}
-
-function Seg<T extends string>({ value, options, onChange, labelledBy }: { value: T; options: { v: T; label: string }[]; onChange: (v: T) => void; labelledBy?: string }) {
-  return (
-    <SegGroup labelledBy={labelledBy} value={value}>
-      {options.map((o) => {
-        const on = value === o.v;
-        return (
-          <button key={o.v} type="button" aria-pressed={on} onClick={() => onChange(o.v)} style={segItem(on, { height: 24, padding: "0 8px", fontSize: 12 })}>{o.label}</button>
-        );
-      })}
-    </SegGroup>
   );
 }
 
@@ -364,7 +291,7 @@ type UpdateState =
   | { kind: "ready" }
   | { kind: "error"; message: string };
 
-const updateBtn: CSSProperties = { ...btnPrimary, width: ROW_BTN_W, padding: "0 12px", position: "relative", overflow: "hidden", display: "inline-flex", alignItems: "center", justifyContent: "center" };
+const updateBtn: CSSProperties = { ...primaryBtn, width: rowBtn.width, position: "relative", overflow: "hidden", display: "inline-flex", alignItems: "center", justifyContent: "center" };
 const updateFill: CSSProperties = { position: "absolute", top: 0, bottom: 0, left: 0, background: "color-mix(in srgb, var(--btn-text) 14%, var(--btn))", transition: "width 200ms" };
 
 function UpdateButton({ phase, onClick }: { phase: UpdatePhase; onClick(): void }) {
@@ -476,10 +403,10 @@ function ExportDialog({ onClose, onDone }: { onClose: () => void; onDone: (path:
           <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setErr(""); }} style={inputStyle} />
         </Field>
         <p role="alert" title={err || undefined} style={formErr}>{err}</p>
-        <DialogActions
-          primary={<button type="submit" disabled={!can} style={withDisabled(btnPrimary, !can)}><Stable text={busy ? "Exporting…" : "Choose file and export"} alts={["Choose file and export", "Exporting…"]} /></button>}
-          cancel={<button type="button" disabled={busy} onClick={onClose} style={withDisabled(btnSecondary, busy)}>Cancel</button>}
-        />
+        <Actions>
+          <button type="button" disabled={busy} onClick={onClose} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={!can} style={primaryBtn}><Stable text={busy ? "Exporting…" : "Choose file and export"} alts={["Choose file and export", "Exporting…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -523,10 +450,10 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (r: Im
           <input type="password" autoComplete="off" value={pw} onChange={(e) => { setPw(e.target.value); setErr(""); }} style={inputStyle} />
         </Field>
         <p role="alert" title={err || undefined} style={formErr}>{err}</p>
-        <DialogActions
-          primary={<button type="submit" disabled={!can} style={withDisabled(btnPrimary, !can)}><Stable text={busy ? "Importing…" : "Choose file and import"} alts={["Choose file and import", "Importing…"]} /></button>}
-          cancel={<button type="button" disabled={busy} onClick={onClose} style={withDisabled(btnSecondary, busy)}>Cancel</button>}
-        />
+        <Actions>
+          <button type="button" disabled={busy} onClick={onClose} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={!can} style={primaryBtn}><Stable text={busy ? "Importing…" : "Choose file and import"} alts={["Choose file and import", "Importing…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -550,10 +477,10 @@ function ResetDialog({ onClose, onDone }: { onClose: () => void; onDone: () => v
           <input autoComplete="off" spellCheck={false} value={r.word} disabled={r.busy} onChange={(e) => r.setWord(e.target.value)} style={inputStyle} />
         </Field>
         <p role="alert" title={r.err || undefined} style={formErr}>{r.err}</p>
-        <DialogActions
-          primary={<button type="submit" disabled={!r.ready} style={withDisabled({ ...btnPrimary, ...dangerBtn }, !r.ready)}><Stable text={r.busy ? "Resetting…" : "Delete everything"} alts={["Delete everything", "Resetting…"]} /></button>}
-          cancel={<button type="button" disabled={r.busy} onClick={onClose} style={withDisabled(btnSecondary, r.busy)}>Cancel</button>}
-        />
+        <Actions>
+          <button type="button" disabled={r.busy} onClick={onClose} style={pageBtn}>Cancel</button>
+          <button type="submit" disabled={!r.ready} style={dangerBtn}><Stable text={r.busy ? "Resetting…" : "Delete everything"} alts={["Delete everything", "Resetting…"]} /></button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -577,7 +504,6 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
     return (PAGES as readonly string[]).includes(saved) ? (saved as Page) : "General";
   });
   const [query, setQuery] = useState("");
-  const [searchFocus, setSearchFocus] = useState(false);
   const [dialog, setDialog] = useState<null | "password" | "export" | "import" | "reset">(null);
   const [done, setDone] = useNotice<{ row: string; tone: "ok" | "err"; text: string }>();
   const doneOf = (row: string): Note => (done?.row === row ? done : null);
@@ -616,6 +542,20 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
 
   useEffect(() => writeJson(PAGE_KEY, page), [page]);
 
+  useEffect(
+    () =>
+      onUpdateAnnounced((yes) => {
+        const k = knownUpdate();
+        if (yes && k && !updRef.current) found(k);
+        if (!yes && !updateLock.busy) {
+          updRef.current = null;
+          setPending(null);
+          setUpd((u) => (u.kind === "available" ? { kind: "current" } : u));
+        }
+      }),
+    [],
+  );
+
   const searchRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     searchRef.current?.focus({ preventScroll: true });
@@ -643,6 +583,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       const { check } = await import("@tauri-apps/plugin-updater");
       const u = await check();
       if (u) rememberUpdate(u);
+      announceUpdate(!!u);
       await settle();
       if (!alive.current) return;
       if (u) found(u);
@@ -783,7 +724,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       node: (
         <div style={row}>
           {head("theme", "Theme", "Color mode of the app")}
-          <div style={ctlBox}><Seg<Theme> value={p.theme} labelledBy={labelId("theme")} options={THEMES.map((t) => ({ v: t, label: t[0].toUpperCase() + t.slice(1) }))} onChange={p.setTheme} /></div>
+          <div style={ctlBox}><Segmented<Theme> small value={p.theme} labelledBy={labelId("theme")} options={THEMES.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))} onChange={p.setTheme} /></div>
         </div>
       ),
     },
@@ -793,7 +734,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
         <div style={row}>
           {head("anim", "Animations", "Speed of motion in the app")}
           <div style={ctlBox}>
-            <Seg value={animValue} labelledBy={labelId("anim")} options={[{ v: "off", label: "Off" }, { v: "fast", label: "Fast" }, { v: "normal", label: "Normal" }, { v: "slow", label: "Slow" }]} onChange={(v) => p.setAnimScale(v === "off" ? 0 : v === "fast" ? 0.6 : v === "slow" ? 1.4 : 1)} />
+            <Segmented small value={animValue} labelledBy={labelId("anim")} options={[{ value: "off", label: "Off" }, { value: "fast", label: "Fast" }, { value: "normal", label: "Normal" }, { value: "slow", label: "Slow" }]} onChange={(v) => p.setAnimScale(v === "off" ? 0 : v === "fast" ? 0.6 : v === "slow" ? 1.4 : 1)} />
           </div>
         </div>
       ),
@@ -827,7 +768,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
         <div style={row}>
           {head("cursor", "Cursor")}
           <div style={ctlBox}>
-            <Seg<CursorStyle> value={p.termCursor} labelledBy={labelId("cursor")} options={[{ v: "block", label: "Block" }, { v: "bar", label: "Bar" }, { v: "underline", label: "Underline" }]} onChange={p.setTermCursor} />
+            <Segmented<CursorStyle> small value={p.termCursor} labelledBy={labelId("cursor")} options={[{ value: "block", label: "Block" }, { value: "bar", label: "Bar" }, { value: "underline", label: "Underline" }]} onChange={p.setTermCursor} />
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}><input type="checkbox" checked={p.termCursorBlink} onChange={(e) => p.setTermCursorBlink(e.target.checked)} />Blink</label>
           </div>
         </div>
@@ -942,7 +883,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       node: (
         <div style={row}>
           {noteHead("data-dir", "Data folder", <span title={dataDir || undefined} style={{ ...oneLine, display: "block" }}>{dataDir ? pathText(dataDir) : " "}</span>, revealErr ? { tone: "err", text: revealErr } : null)}
-          <div style={ctlBox}><button type="button" disabled={!dataDir} onClick={() => void revealData()} style={withDisabled(rowBtn, !dataDir)}>Show in folder</button></div>
+          <div style={ctlBox}><button type="button" disabled={!dataDir} onClick={() => void revealData()} style={rowBtn}>Show in folder</button></div>
         </div>
       ),
     },
@@ -1015,7 +956,7 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
               {upd.kind === "available" || upd.kind === "downloading" || upd.kind === "ready" ? (
                 <UpdateButton phase={install} onClick={() => void runUpdate()} />
               ) : (
-                <button type="button" disabled={checking} onClick={() => (upd.kind === "error" && updRef.current ? void runUpdate() : void checkUpdate())} style={withDisabled(rowBtn, checking)}>
+                <button type="button" disabled={checking} onClick={() => (upd.kind === "error" && updRef.current ? void runUpdate() : void checkUpdate())} style={rowBtn}>
                   <Stable text={checking ? "Checking…" : upd.kind === "error" ? "Try again" : "Check for updates"} alts={["Check for updates", "Checking…", "Try again"]} />
                 </button>
               )}
@@ -1026,11 +967,10 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
       })(),
     },
     {
-      id: "changelog", page: "About", label: "Changelog", hint: "What changed in each version", keywords: "release notes history",
+      id: "changelog", page: "About", group: "Changelog", label: "Changelog", hint: "What changed in each version", keywords: "release notes history",
       node: (
         <div>
-          <h2 id="st-changelog" style={groupHead}>Changelog</h2>
-          <div data-selectable role="region" aria-labelledby="st-changelog" tabIndex={0} style={{ maxHeight: 360, overflow: "auto", padding: "14px 16px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-sunken)", fontSize: 12, color: "var(--text-2)", boxSizing: "border-box" }}>
+          <div data-selectable role="region" aria-label="Changelog" style={{ padding: "12px 14px", fontSize: 12, color: "var(--text-2)" }}>
             {pendingNotes && (
               <div style={{ paddingBottom: 14, marginBottom: 14, borderBottom: "1px solid var(--line)" }}>
                 <Markdown text={pendingNotes} />
@@ -1057,17 +997,22 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
   const pagesWithHits = new Set(hits.map((r) => r.page));
 
   const renderRows = (list: RowDef[]) => {
-    let group: string | undefined;
-    return list.map((r) => {
-      const showGroup = r.group && r.group !== group;
-      group = r.group;
-      return (
-        <div key={r.id}>
-          {showGroup && <h2 style={groupHead}>{r.group}</h2>}
-          {r.node}
+    const sets: RowDef[][] = [];
+    for (const r of list) {
+      const last = sets[sets.length - 1];
+      if (last && last[0].group === r.group) last.push(r);
+      else sets.push([r]);
+    }
+    return sets.map((set) => (
+      <div key={set[0].id}>
+        {set[0].group && <h2 style={groupHead}>{set[0].group}</h2>}
+        <div data-rows style={group}>
+          {set.map((r) => (
+            <div key={r.id}>{r.node}</div>
+          ))}
         </div>
-      );
-    });
+      </div>
+    ));
   };
 
   return (
@@ -1076,36 +1021,22 @@ export function SettingsScreen({ onVaultImported, onVaultReset }: { onVaultImpor
 
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <nav aria-label="Settings sections" style={pageNav}>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, height: 32, flex: "none", marginBottom: 6, padding: "0 10px", border: `1px solid ${searchFocus ? "var(--focus)" : "var(--line)"}`, borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text-2)", boxSizing: "border-box" }}>
-            <SearchIcon size={14} />
-            <span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Search settings</span>
-            <input
-              ref={searchRef}
-              type="search"
-              placeholder="Search settings"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-              onFocus={() => setSearchFocus(true)}
-              onBlur={() => setSearchFocus(false)}
-              style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", color: "var(--text)" }}
-            />
-          </label>
+          <div style={{ marginBottom: 6 }}>
+            <ListFilter value={query} onChange={setQuery} placeholder="Search settings" inputRef={searchRef} />
+          </div>
           {PAGES.map((n) => {
             const active = !q && page === n;
             const dim = !!q && !pagesWithHits.has(n);
             return (
-              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={navItem(active, dim)}>{n}</button>
+              <button key={n} type="button" data-nav aria-current={active ? "page" : undefined} onClick={() => { setQuery(""); setPage(n); }} style={{ ...navItem(active, dim), display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1 }}>{n}</span>
+                {n === "About" && pending && <UpdateDot />}
+              </button>
             );
           })}
         </nav>
 
-        <section key={q ? "search" : page} data-anim="screen" aria-label="Settings" style={pageBody}>
+        <section key={q ? "search" : page} aria-label="Settings" style={pageBody}>
           <div style={pageColumn}>
             {q ? (
               hits.length === 0 ? (

@@ -7,7 +7,7 @@ import { MONO, errText } from "../mock";
 import { CheckIcon, ChevronIcon, CopyIcon } from "../icons";
 import { ItemMenu, useMenu } from "../Menu";
 import { Stable } from "../Stable";
-import { EmptyState, ListFilter, ScreenHeader, oneLine, pageBtn, smallBtn, th as baseTh, td } from "../kit";
+import { EmptyState, ListFilter, ScreenHeader, linkBtn, oneLine, pageBtn, smallBtn, th as baseTh, td, useAlive } from "../kit";
 import { VisibleLine, visibleText } from "../overlays/Dialogs";
 import { Select } from "../Select";
 
@@ -74,7 +74,6 @@ const th: CSSProperties = { ...baseTh, position: "sticky", top: 0, zIndex: 1, ba
 const cell: CSSProperties = { ...td, padding: "10px 12px 9px", lineHeight: "20px", verticalAlign: "top", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const dayCell: CSSProperties = { padding: "14px 12px 6px 56px", fontSize: 12, fontWeight: 500, color: "var(--text-2)", borderBottom: "1px solid var(--line-soft)" };
 const control: CSSProperties = { height: 32, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer" };
 const inline: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, height: 20, verticalAlign: "top" };
 
 function decisionOf(d: string) {
@@ -180,13 +179,7 @@ function Result({ e }: { e: AuditEntry }) {
 
 function CopyCommand({ text }: { text: string }) {
   const [state, setState] = useState<"" | "ok" | "err">("");
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useAlive();
   async function copy() {
     let next: "ok" | "err" = "ok";
     try {
@@ -209,7 +202,7 @@ function CopyCommand({ text }: { text: string }) {
 
 export function LogsScreen() {
   const rootRef = useRef<HTMLElement>(null);
-  const alive = useRef(true);
+  const alive = useAlive();
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -218,13 +211,6 @@ export function LogsScreen() {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [limit, setLimit] = useState(PAGE);
   const menu = useMenu<string>();
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   const reqSeq = useRef(0);
   const inFlight = useRef(false);
@@ -394,7 +380,7 @@ export function LogsScreen() {
                 <tr>
                   <td colSpan={COLS} style={{ ...cell, paddingLeft: 56, borderBottom: 0, color: "var(--text-2)" }}>
                     No entries match.{" "}
-                    <button type="button" onClick={clearFilters} style={linkBtn}>Clear filters</button>
+                    <button type="button" onClick={clearFilters} style={{ ...linkBtn, fontSize: "inherit" }}>Clear filters</button>
                   </td>
                 </tr>
               )}
@@ -403,7 +389,7 @@ export function LogsScreen() {
                 const day = fmtDay(e.timestamp);
                 const newDay = day !== "" && (i === 0 || day !== fmtDay(shown[i - 1].timestamp));
                 const note = e.detail || (untracked(e) ? UNTRACKED : DECISION_HINT[e.decision]);
-                const joined: CSSProperties | null = expanded ? { borderBottomColor: "transparent" } : null;
+                const joined: CSSProperties | null = expanded ? { borderBottom: "1px solid transparent" } : null;
                 return (
                   <Fragment key={e.id}>
                     {newDay && (
@@ -441,16 +427,8 @@ export function LogsScreen() {
                       </td>
                       <td style={{ ...cell, ...joined, color: "var(--text-2)", fontVariantNumeric: "tabular-nums" }} title={fmtFull(e.timestamp)}>{fmtTime(e.timestamp)}</td>
                       <td style={{ ...cell, ...joined, fontWeight: 500 }} title={visibleText(e.host_name)}><VisibleLine text={e.host_name} /></td>
-                      <td style={{ ...cell, ...joined, fontFamily: MONO, fontSize: 12, whiteSpace: expanded ? "normal" : "nowrap" }} title={expanded ? undefined : visibleText(e.command)}>
-                        {expanded ? (
-                          <div data-selectable onClick={(ev) => ev.stopPropagation()} style={{ maxHeight: 240, overflowY: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: "text" }}>
-                            {e.command.split("\n").map((l, k) => (
-                              <div key={k}><VisibleLine text={l} /></div>
-                            ))}
-                          </div>
-                        ) : (
-                          <VisibleLine text={e.command.replace(/\n/g, " ")} />
-                        )}
+                      <td style={{ ...cell, ...joined, fontFamily: MONO, fontSize: 12 }} title={expanded ? undefined : visibleText(e.command)}>
+                        <VisibleLine text={e.command.replace(/\n/g, " ")} />
                       </td>
                       <td style={{ ...cell, ...joined }}><Decision decision={e.decision} sel={expanded} /></td>
                       <td style={{ ...cell, ...joined, paddingRight: 20 }}><Result e={e} /></td>
@@ -458,10 +436,21 @@ export function LogsScreen() {
                     {expanded && (
                       <tr style={{ background: "var(--sel)" }}>
                         <td style={{ borderBottom: "1px solid var(--line-soft)" }} />
-                        <td colSpan={COLS - 1} style={{ padding: "0 12px 12px", borderBottom: "1px solid var(--line-soft)" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                            <p data-selectable style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: e.detail ? (isRefused(e) || !e.success ? "var(--err)" : "var(--text)") : "var(--text-2)" }}>{note}</p>
-                            <CopyCommand text={e.command} />
+                        <td colSpan={COLS - 1} style={{ padding: 0, borderBottom: "1px solid var(--line-soft)" }}>
+                          <div data-anim="reveal">
+                            <div>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 20px 12px 12px" }}>
+                                <div data-selectable style={{ maxHeight: 240, overflowY: "auto", fontFamily: MONO, fontSize: 12, lineHeight: "20px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: "text" }}>
+                                  {e.command.split("\n").map((l, k) => (
+                                    <div key={k}><VisibleLine text={l} /></div>
+                                  ))}
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                                  <p data-selectable style={{ flex: 1, minWidth: 0, margin: 0, fontSize: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: e.detail ? (isRefused(e) || !e.success ? "var(--err)" : "var(--text)") : "var(--text-2)" }}>{note}</p>
+                                  <CopyCommand text={e.command} />
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </td>
                       </tr>

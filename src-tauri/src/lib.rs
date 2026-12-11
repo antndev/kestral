@@ -352,7 +352,7 @@ pub fn run() {
                 // glyph instead of squeezing in the full-colour app icon. No-op
                 // on Windows, where the tray keeps the colour icon.
                 .icon_as_template(cfg!(target_os = "macos"))
-                .tooltip("Kestral")
+                .tooltip(app.config().product_name.as_deref().unwrap_or("Kestral"))
                 .menu(&tray_menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -503,7 +503,6 @@ pub fn run() {
             commands::data_dir,
             commands::settings_get,
             commands::settings_set_minimize_to_tray,
-            commands::settings_set_onboarded,
             known_hosts::known_hosts_list,
             known_hosts::known_hosts_remove,
             known_hosts::known_hosts_forget,

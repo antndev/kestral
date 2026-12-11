@@ -64,7 +64,7 @@ export function useMenu<K = string>() {
 
 export type MenuState<K = string> = ReturnType<typeof useMenu<K>>;
 
-const moreBtn: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", width: 32, height: 32, padding: 0, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text-2)", cursor: "pointer", boxSizing: "border-box" };
+const moreBtn: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "none", width: 32, height: 32, padding: 0, border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--text-2)", cursor: "pointer", boxSizing: "border-box" };
 const moreBtnSmall: CSSProperties = { ...moreBtn, width: 28, height: 28, border: 0, background: "transparent" };
 
 /** The "…" trigger. `small` is the borderless variant for table rows and list headers. */
@@ -75,14 +75,13 @@ export function MoreButton<K>({ menu, itemKey, label, small, hidden, icon, color
       ref={(el) => menu.registerButton(itemKey, el)}
       type="button"
       data-icon-btn={small ? "" : undefined}
-      data-menu-trigger=""
       data-hover-only={hidden ? "" : undefined}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={expanded}
       title={title}
       onClick={(e) => menu.toggle(e.currentTarget, itemKey)}
-      style={{ ...(small ? moreBtnSmall : moreBtn), background: expanded ? "var(--bg-raised)" : small ? undefined : "var(--bg)", color: color ?? "var(--text-2)" }}
+      style={{ ...(small ? moreBtnSmall : moreBtn), ...(expanded ? { background: "var(--btn-hover)" } : null), color: color ?? "var(--text-2)" }}
     >
       {icon ?? <DotsIcon />}
     </button>
@@ -268,7 +267,7 @@ export function Menu({ anchor, label, items, onClose, align = "end", minWidth = 
             }}
             style={{ display: "flex", flex: "none", alignItems: "center", gap: 8, height: 28, padding: picking ? "0 10px 0 8px" : "0 10px", border: 0, borderRadius: 4, outline: "none", background: active === i && !it.disabled ? "var(--sel)" : "transparent", color: it.disabled ? "var(--text-3)" : it.danger ? "var(--err)" : "var(--text)", fontSize: 13, textAlign: "left", whiteSpace: "nowrap", cursor: it.disabled ? "default" : "pointer" }}
           >
-            {picking && <span style={{ display: "flex", flex: "none", width: 12, color: "var(--text-2)" }}>{it.checked && <CheckIcon size={12} />}</span>}
+            {picking && <span style={{ display: "flex", flex: "none", width: 12, color: "var(--text-2)" }}>{it.checked && <CheckIcon />}</span>}
             <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{it.label}</span>
             {it.hint && <span style={{ flex: "none", marginLeft: 16, fontSize: 12, color: active === i ? "var(--text-2)" : "var(--text-3)" }}>{it.hint}</span>}
           </button>

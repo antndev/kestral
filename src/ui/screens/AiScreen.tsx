@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import * as api from "../../api";
 import type { AiCaps, AiPolicy, AiStatus, Host, McpInfo } from "../../api";
@@ -8,7 +8,8 @@ import { MONO, errText } from "../mock";
 import { PlusIcon, TrashIcon, WarningIcon } from "../icons";
 import { ConfirmDialog } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
-import { ListFilter, ScreenHeader, navItem, oneLine, pageBody, pageBtn, pageColumn, pageNav, pageTitle, smallBtn, td, th, useAlive } from "../kit";
+import { ListFilter, ScreenHeader, Toggle, blockRow, field, group, iconBtn, navItem, oneLine, pageBody, pageColumn, pageNav, pageTitle, row, rowBtn, rowHead, smallBtn, sub, td, th, useAlive } from "../kit";
+import { Segmented } from "../SegGroup";
 
 const DURATIONS = [
   { minutes: 15, label: "15m" },
@@ -36,116 +37,7 @@ const CAPS: { key: keyof AiCaps; label: string; hint?: string; group: "read" | "
 
 const SKILL_LABELS = ["Install", "Installing…", "Remove", "Removing…", "Retry", "Checking…"];
 
-const row: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
-const blockRow: CSSProperties = { display: "grid", gap: 10, padding: "12px 0", borderBottom: "1px solid var(--line-soft)" };
-const rowHead: CSSProperties = { flex: "1 1 220px", minWidth: 0 };
 const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", gap: 6 };
-const sub: CSSProperties = { margin: "2px 0 0", fontSize: 12, color: "var(--text-2)" };
-const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
-
-function dim(off: boolean): CSSProperties {
-  return off ? { opacity: 0.6, cursor: "default" } : {};
-}
-
-function Toggle({ on, label, disabled, title, onChange }: { on: boolean; label: string; disabled?: boolean; title?: string; onChange(v: boolean): void }) {
-  const settled = useRef(false);
-  useEffect(() => {
-    if (!disabled) settled.current = true;
-  }, [disabled]);
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      title={title}
-      onClick={() => onChange(!on)}
-      style={{ position: "relative", display: "block", flex: "none", width: 30, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? "var(--ok)" : "var(--light-ring)", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.6 : 1 }}
-    >
-      <span aria-hidden="true" style={{ position: "absolute", top: 2, left: on ? 14 : 2, width: 14, height: 14, borderRadius: "50%", background: "#FFFFFF", transition: settled.current ? "left 120ms ease-out" : "none" }} />
-    </button>
-  );
-}
-
-/**
- * Radio group with roving tabindex: one tab stop, arrow keys move and select.
- * `reselect` lets a click on the already selected option fire onChange again.
- */
-function Segmented<T extends string | number>({
-  value,
-  options,
-  onChange,
-  label,
-  disabled,
-  title,
-  small,
-  reselect,
-}: {
-  value: T | null;
-  options: { value: T; label: string }[];
-  onChange(v: T): void;
-  label: string;
-  disabled?: boolean;
-  title?: string;
-  small?: boolean;
-  reselect?: boolean;
-}) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const selIdx = options.findIndex((o) => o.value === value);
-  const tabIdx = selIdx >= 0 ? selIdx : 0;
-
-  function onKey(e: ReactKeyboardEvent, i: number) {
-    let next = -1;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % options.length;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + options.length) % options.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = options.length - 1;
-    if (next < 0) return;
-    e.preventDefault();
-    refs.current[next]?.focus();
-    if (options[next].value !== value) onChange(options[next].value);
-  }
-
-  return (
-    <div role="radiogroup" aria-label={label} title={title} style={{ display: "inline-flex", flex: "none", padding: 2, border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", opacity: disabled ? 0.6 : 1 }}>
-      {options.map((o, i) => {
-        const sel = i === selIdx;
-        const clickable = !disabled && (!sel || reselect);
-        return (
-          <button
-            key={String(o.value)}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={sel}
-            tabIndex={i === tabIdx ? 0 : -1}
-            disabled={disabled}
-            onClick={() => clickable && onChange(o.value)}
-            onKeyDown={(e) => onKey(e, i)}
-            style={{
-              height: small ? 24 : 26,
-              padding: small ? "0 8px" : "0 10px",
-              border: 0,
-              borderRadius: 4,
-              background: sel ? "var(--bg)" : "transparent",
-              boxShadow: sel ? "0 0 0 1px var(--line)" : "none",
-              color: sel ? "var(--text)" : "var(--text-2)",
-              fontSize: small ? 12 : 13,
-              whiteSpace: "nowrap",
-              cursor: clickable ? "pointer" : "default",
-            }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 function Group({ title, note, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
@@ -156,7 +48,7 @@ function Group({ title, note, children }: { title: string; note?: string | null;
           {note}
         </span>
       </div>
-      {children}
+      <div data-rows style={group}>{children}</div>
     </section>
   );
 }
@@ -444,7 +336,7 @@ function SkillCard() {
           <p title={state} style={{ ...sub, ...oneLine }}>{state}</p>
         </div>
         <div ref={actionRef} tabIndex={-1} style={{ ...ctlBox, outline: "none" }}>
-          <button type="button" onClick={onClick} disabled={off} title={installed === null ? "Checking whether the skill is installed" : undefined} style={{ ...pageBtn, width: 144, justifyContent: "center", ...dim(off) }}>
+          <button type="button" onClick={onClick} disabled={off} title={installed === null ? "Checking whether the skill is installed" : undefined} style={rowBtn}>
             <Stable text={label} alts={SKILL_LABELS} />
           </button>
         </div>
@@ -735,7 +627,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
   return (
     <Group title="Hosts" note={err}>
       {hosts.length === 0 ? (
-        <p style={{ ...sub, margin: 0, padding: "12px 0" }}>No hosts yet.</p>
+        <p style={{ ...sub, margin: 0, padding: "12px 14px" }}>No hosts yet.</p>
       ) : (
         <>
           <div style={row}>
@@ -748,7 +640,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
             {hosts.length > 1 && (
               <div style={ctlBox}>
                 {POLICIES.map((p) => (
-                  <button key={p.value} type="button" onClick={() => setConfirmBulk(p.value)} disabled={bulk !== null} title={bulk !== null ? "Saving…" : `Set commands and files to ${p.label} on every host`} style={{ ...smallBtn, flex: 1, justifyContent: "center", ...dim(bulk !== null) }}>
+                  <button key={p.value} type="button" onClick={() => setConfirmBulk(p.value)} disabled={bulk !== null} title={bulk !== null ? "Saving…" : `Set commands and files to ${p.label} on every host`} style={{ ...smallBtn, flex: 1, justifyContent: "center" }}>
                     <Stable text={bulk === p.value ? "Saving…" : p.label} alts={[p.label, "Saving…"]} />
                   </button>
                 ))}
@@ -756,7 +648,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
             )}
           </div>
           {hosts.length > 6 && (
-            <div style={{ width: 240, padding: "12px 0 4px" }}>
+            <div style={{ width: 240, padding: "12px 14px 4px" }}>
               <ListFilter value={filter} onChange={setFilter} placeholder="Search hosts" />
             </div>
           )}
@@ -764,27 +656,28 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
                 <tr>
-                  <th style={{ ...th, paddingLeft: 0 }}>Host</th>
+                  <th style={{ ...th, paddingLeft: 14 }}>Host</th>
                   <th style={{ ...th, width: 1 }}>Commands</th>
-                  <th style={{ ...th, width: 1, paddingRight: 0 }}>Files</th>
+                  <th style={{ ...th, width: 1, paddingRight: 14 }}>Files</th>
                 </tr>
               </thead>
               <tbody>
-                {shown.map((h) => {
+                {shown.map((h, i) => {
+                  const end = i === shown.length - 1 ? { borderBottom: 0 } : null;
                   const busyTitle = bulk !== null ? "Saving…" : undefined;
                   return (
                     <tr key={h.id}>
-                      <td style={{ ...td, height: 48, paddingLeft: 0, maxWidth: 0, width: "100%" }}>
+                      <td style={{ ...td, ...end, height: 48, paddingLeft: 14, maxWidth: 0, width: "100%" }}>
                         <div style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.name}</div>
                         <div style={{ fontSize: 12, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {h.username}@{h.hostname}
                           {h.port !== 22 ? `:${h.port}` : ""}
                         </div>
                       </td>
-                      <td style={td}>
+                      <td style={{ ...td, ...end }}>
                         <Segmented small label={`${h.name} command policy`} value={value(h, "cmd")} options={POLICIES} onChange={(p) => set(h, "cmd", p)} disabled={bulk !== null} title={busyTitle} />
                       </td>
-                      <td style={{ ...td, paddingRight: 0 }}>
+                      <td style={{ ...td, ...end, paddingRight: 14 }}>
                         <Segmented small label={`${h.name} file policy`} value={value(h, "file")} options={POLICIES} onChange={(p) => set(h, "file", p)} disabled={bulk !== null} title={busyTitle} />
                       </td>
                     </tr>
@@ -792,7 +685,7 @@ function PolicyCard({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChanged()
                 })}
                 {shown.length === 0 && (
                   <tr>
-                    <td colSpan={3} style={{ ...td, paddingLeft: 0, color: "var(--text-2)" }}>No hosts match the filter.</td>
+                    <td colSpan={3} style={{ ...td, borderBottom: 0, paddingLeft: 14, color: "var(--text-2)" }}>No hosts match the filter.</td>
                   </tr>
                 )}
               </tbody>
@@ -837,7 +730,7 @@ export function AiScreen({ hosts, onHostsChanged }: { hosts: Host[]; onHostsChan
             </button>
           ))}
         </nav>
-        <section key={page} data-anim="screen" aria-label={page} style={pageBody}>
+        <section key={page} aria-label={page} style={pageBody}>
           <div style={pageColumn}>
             {page === "General" ? <MasterCard /> : page === "Hosts" ? <PolicyCard hosts={hosts} onHostsChanged={onHostsChanged} /> : page === "Allowed actions" ? <CapsCard /> : page === "Protected paths" ? <ProtectedCard /> : <SkillCard />}
           </div>

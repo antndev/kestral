@@ -24,7 +24,7 @@ let unlocked = false;
 let vaultExists = !flags.has("fresh");
 let master = "test";
 let identities: Any[] = [];
-let settings = { minimizeToTray: false, onboarded: !flags.has("onboarding") };
+let settings = { minimizeToTray: true };
 
 let folders: string[] = [];
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -390,7 +390,6 @@ export function installDevMock() {
       // settings
       case "settings_get": return settings;
       case "settings_set_minimize_to_tray": settings = { ...settings, minimizeToTray: p.enabled }; return null;
-      case "settings_set_onboarded": settings = { ...settings, onboarded: true }; return null;
       // secrets
       case "secret_list": return JSON.parse(JSON.stringify(secrets));
       case "secret_put": { const i = secrets.findIndex((s) => s.id === p.id); if (i >= 0) secrets[i] = { id: p.id, kind: p.kind }; else secrets.push({ id: p.id, kind: p.kind }); return null; }

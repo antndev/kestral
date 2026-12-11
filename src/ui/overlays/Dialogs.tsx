@@ -4,7 +4,7 @@ import { addedLabel } from "../../api";
 import type { ApprovalRequest, HostKeyChanged, HostKeyRequest, KnownHostEntry } from "../../api";
 import { IS_MAC, MONO, errText } from "../mock";
 import { CheckIcon, CopyIcon, CpuIcon, ShieldIcon, WarningIcon } from "../icons";
-import { errLine, useAlive } from "../kit";
+import { Actions, Spinner, dangerBtn, errLine, pageBtn, primaryBtn, useAlive } from "../kit";
 
 /* ---------- modal layer: topmost-only Escape, focus trap, focus restore ---------- */
 
@@ -64,7 +64,7 @@ function onModalKeyDown(e: KeyboardEvent) {
     }
     const el = top.container.current;
     if (!el) return;
-    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.offsetParent !== null);
+    const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.offsetParent !== null && n.tabIndex >= 0);
     if (items.length === 0) {
       el.focus();
       return;
@@ -148,6 +148,56 @@ export function Overlay({
   );
 }
 
+export function Modal({
+  title: heading,
+  description,
+  width = 440,
+  busy,
+  dismissable = true,
+  alert,
+  initialFocus,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  width?: number;
+  /** While busy, Escape and the backdrop do nothing so a running operation can't be orphaned. */
+  busy?: boolean;
+  dismissable?: boolean;
+  alert?: boolean;
+  initialFocus?: RefObject<HTMLElement | null>;
+  onClose(): void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const titleId = useId();
+  const descId = useId();
+  const [openedAt] = useState(() => performance.now());
+  const [top, setTop] = useState(24);
+  const close = () => {
+    if (!busy) onClose();
+  };
+  const z = useModalLayer(ref, { onEscape: close, initialFocus });
+  useLayoutEffect(() => {
+    const place = () => setTop(Math.max(24, Math.round((window.innerHeight - (ref.current?.offsetHeight ?? 0)) / 2)));
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, []);
+  return (
+    <Overlay z={z} align="flex-start" padding={`${top}px 16px 24px`} onBackdrop={dismissable ? () => performance.now() - openedAt > 400 && close() : undefined}>
+      <section ref={ref} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descId : undefined} aria-busy={busy} tabIndex={-1} style={{ ...dialogBox(width), gap: 16 }}>
+        <div>
+          <h2 id={titleId} style={title}>{heading}</h2>
+          {description && <p id={descId} style={{ ...lead, lineHeight: 1.5, overflowWrap: "anywhere" }}>{description}</p>}
+        </div>
+        {children}
+      </section>
+    </Overlay>
+  );
+}
+
 /* ---------- shared styles ---------- */
 
 const dialogBox = (width: number): CSSProperties => ({
@@ -170,14 +220,8 @@ const dl: CSSProperties = { display: "grid", gridTemplateColumns: "96px minmax(0
 const dt: CSSProperties = { color: "var(--text-2)" };
 const title: CSSProperties = { margin: 0, fontSize: 16, fontWeight: 600 };
 const lead: CSSProperties = { margin: "6px 0 0", color: "var(--text-2)" };
-const btnBase: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, height: 32, padding: "0 14px", borderRadius: 6, boxSizing: "border-box", cursor: "pointer", whiteSpace: "nowrap", outlineColor: "var(--focus)", outlineOffset: 2 };
-const btn = {
-  secondary: { ...btnBase, border: "1px solid var(--line)", background: "var(--bg)", color: "var(--text)" } as CSSProperties,
-  primary: { ...btnBase, padding: "0 16px", border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 } as CSSProperties,
-  danger: { ...btnBase, padding: "0 16px", border: "1px solid color-mix(in srgb, var(--err) 45%, transparent)", background: "color-mix(in srgb, var(--err) 14%, transparent)", color: "var(--err)", fontWeight: 500 } as CSSProperties,
-  ghost: { ...btnBase, border: "1px solid transparent", background: "transparent", color: "var(--text-2)" } as CSSProperties,
-};
-const disabledStyle: CSSProperties = { opacity: 0.6, cursor: "default" };
+const btn = { secondary: pageBtn, primary: primaryBtn, danger: dangerBtn };
+const note: CSSProperties = { fontSize: 12, color: "var(--text-2)" };
 
 const WORKING = "Working…";
 
@@ -198,20 +242,9 @@ function Button({
   children: ReactNode;
 }) {
   return (
-    <button ref={btnRef} type="button" disabled={disabled} title={tip} onClick={onClick} style={disabled ? { ...btn[kind], ...disabledStyle } : btn[kind]}>
+    <button ref={btnRef} type="button" disabled={disabled} title={tip} onClick={onClick} style={btn[kind]}>
       {children}
     </button>
-  );
-}
-
-/** Buttons are passed in macOS order (primary last); Windows and Linux put the primary action first. */
-function Actions({ children, left }: { children: ReactNode[]; left?: ReactNode }) {
-  const ordered = IS_MAC ? children : [...children].reverse();
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-      {left && <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--text-2)" }}>{left}</div>}
-      {ordered}
-    </div>
   );
 }
 
@@ -223,17 +256,6 @@ function IconTile({ tone, children }: { tone: "accent" | "err"; children: ReactN
     >
       {children}
     </span>
-  );
-}
-
-function Spinner({ size = 14 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden="true">
-      <g>
-        <path d="M8 2a6 6 0 1 1-6 6" />
-        <animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="0.8s" repeatCount="indefinite" />
-      </g>
-    </svg>
   );
 }
 
@@ -332,7 +354,7 @@ export function ConfirmDialog({
   children,
 }: {
   title: string;
-  message: string;
+  message: ReactNode;
   confirmLabel?: string;
   danger?: boolean;
   guarded?: boolean;
@@ -388,21 +410,19 @@ export function ConfirmDialog({
       <section ref={ref} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descId} aria-busy={busy} tabIndex={-1} onKeyDownCapture={guarded ? ignoreRepeat : undefined} style={{ ...dialogBox(width ?? 400), gap: 20, padding: "22px 24px 20px" }}>
         <div>
           <h2 id={titleId} style={title}>{heading}</h2>
-          <p id={descId} style={{ ...lead, lineHeight: 1.5, overflowWrap: "anywhere" }}>{message}</p>
+          <div id={descId} style={{ ...lead, lineHeight: 1.5, overflowWrap: "anywhere" }}>{message}</div>
         </div>
         {children}
-        <Actions left={<span role="alert" title={err || undefined} style={{ display: "block", color: "var(--err)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{err}</span>}>
-          {[
-            <Button key="cancel" btnRef={cancelRef} disabled={busy} title={busy ? WORKING : undefined} onClick={close}>Cancel</Button>,
-            <Button key="ok" btnRef={confirmRef} kind={danger ? "danger" : "primary"} disabled={busy || blocked} title={busy ? WORKING : !ready ? notReady : undefined} onClick={confirm}>
-              <span style={{ display: "grid", placeItems: "center" }}>
-                <span style={{ gridArea: "1 / 1", opacity: busy ? 0 : 1 }}>{confirmLabel ?? (danger ? "Delete" : "Confirm")}</span>
-                <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 1 : 0 }}>
-                  <Spinner />
-                </span>
+        <Actions left={<span role="alert" title={err || undefined} style={{ display: "block", fontSize: 12, color: "var(--err)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{err}</span>}>
+          <Button btnRef={cancelRef} disabled={busy} title={busy ? WORKING : undefined} onClick={close}>Cancel</Button>
+          <Button btnRef={confirmRef} kind={danger ? "danger" : "primary"} disabled={busy || blocked} title={busy ? WORKING : !ready ? notReady : undefined} onClick={confirm}>
+            <span style={{ display: "grid", placeItems: "center" }}>
+              <span style={{ gridArea: "1 / 1", opacity: busy ? 0 : 1 }}>{confirmLabel ?? (danger ? "Delete" : "Confirm")}</span>
+              <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 1 : 0 }}>
+                <Spinner size={14} />
               </span>
-            </Button>,
-          ]}
+            </span>
+          </Button>
         </Actions>
       </section>
     </Overlay>
@@ -515,20 +535,18 @@ export function HostKeyDialog({
         {expired ? (
           <>
             <p role="alert" style={errLine}>This request timed out and the connection was refused. Connect again to retry.</p>
-            <Actions>{[<Button key="close" kind="primary" btnRef={closeRef} onClick={() => answer(false, false)}>Close</Button>]}</Actions>
+            <Actions><Button kind="primary" btnRef={closeRef} onClick={() => answer(false, false)}>Close</Button></Actions>
           </>
         ) : (
           <>
             <label style={{ display: "flex", alignItems: "center", gap: 8, alignSelf: "flex-start", cursor: "pointer" }}>
-              <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} style={{ accentColor: "var(--accent)", outlineColor: "var(--focus)" }} />
+              <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} style={{ outlineColor: "var(--focus)" }} />
               Save to known hosts
             </label>
-            <Actions left={`Refused automatically in ${fmtCountdown(left)}`}>
-              {[
-                <Button key="cancel" btnRef={cancelRef} disabled={answered} title={answered ? WORKING : undefined} onClick={() => answer(false, false)}>Cancel</Button>,
-                <Button key="once" disabled={answered || !armed} title={answered ? WORKING : undefined} onClick={() => answer(true, false)}>Connect once</Button>,
-                <Button key="trust" kind="primary" disabled={answered || !armed} title={answered ? WORKING : undefined} onClick={() => answer(true, save)}>Trust and connect</Button>,
-              ]}
+            <Actions left={<span style={note}>Refused automatically in {fmtCountdown(left)}</span>}>
+              <Button btnRef={cancelRef} disabled={answered} title={answered ? WORKING : undefined} onClick={() => answer(false, false)}>Cancel</Button>
+              <Button disabled={answered || !armed} title={answered ? WORKING : undefined} onClick={() => answer(true, false)}>Connect once</Button>
+              <Button kind="primary" disabled={answered || !armed} title={answered ? WORKING : undefined} onClick={() => answer(true, save)}>Trust and connect</Button>
             </Actions>
           </>
         )}
@@ -621,17 +639,15 @@ export function HostKeyChangedDialog({
         <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)" }}>If you did not expect this, cancel and ask whoever runs the server.</p>
         <p role="alert" style={{ ...errLine, minHeight: 17 }}>{err}</p>
         <Actions>
-          {[
-            <Button key="replace" kind="danger" disabled={busy} title={busy ? WORKING : undefined} onClick={replace}>
-              <span style={{ display: "grid", placeItems: "center" }}>
-                <span style={{ gridArea: "1 / 1", opacity: busy ? 0 : 1 }}>Replace key and connect</span>
-                <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 1 : 0 }}>
-                  <Spinner />
-                </span>
+          <Button kind="danger" disabled={busy} title={busy ? WORKING : undefined} onClick={replace}>
+            <span style={{ display: "grid", placeItems: "center" }}>
+              <span style={{ gridArea: "1 / 1", opacity: busy ? 0 : 1 }}>Replace key and connect</span>
+              <span style={{ gridArea: "1 / 1", display: "flex", opacity: busy ? 1 : 0 }}>
+                <Spinner size={14} />
               </span>
-            </Button>,
-            <Button key="cancel" kind="primary" btnRef={cancelRef} disabled={busy} title={busy ? WORKING : undefined} onClick={cancel}>Cancel</Button>,
-          ]}
+            </span>
+          </Button>
+          <Button kind="primary" btnRef={cancelRef} disabled={busy} title={busy ? WORKING : undefined} onClick={cancel}>Cancel</Button>
         </Actions>
       </section>
     </Overlay>
@@ -791,19 +807,16 @@ export function ApprovalDialog({
           </div>
         </div>
         <CommandPreview text={req.command} onReviewed={setReviewed} />
-        <Actions left={!timedOut ? `Denied automatically in ${fmtCountdown(left)}` : isFile ? "Timed out, the request was denied" : "Timed out, the command was denied"}>
-          {[
-            <Button key="deny" btnRef={denyRef} disabled={answered} title={answered ? WORKING : undefined} onClick={() => answer(false)}>Deny</Button>,
-            <Button
-              key="approve"
-              kind="primary"
-              disabled={answered || timedOut || !armed || !reviewed}
-              title={timedOut ? "This request timed out" : answered ? WORKING : !reviewed ? "Scroll to the end first" : undefined}
-              onClick={() => armed && reviewed && answer(true)}
-            >
-              {isFile ? "Approve" : <>Approve &amp; run</>}
-            </Button>,
-          ]}
+        <Actions left={<span style={note}>{!timedOut ? `Denied automatically in ${fmtCountdown(left)}` : isFile ? "Timed out, the request was denied" : "Timed out, the command was denied"}</span>}>
+          <Button btnRef={denyRef} disabled={answered} title={answered ? WORKING : undefined} onClick={() => answer(false)}>Deny</Button>
+          <Button
+            kind="primary"
+            disabled={answered || timedOut || !armed || !reviewed}
+            title={timedOut ? "This request timed out" : answered ? WORKING : !reviewed ? "Scroll to the end first" : undefined}
+            onClick={() => armed && reviewed && answer(true)}
+          >
+            {isFile ? "Approve" : <>Approve &amp; run</>}
+          </Button>
         </Actions>
       </section>
     </Overlay>
@@ -839,55 +852,9 @@ export function AiStoppedDialog({ info, onClose }: { info: { host_name: string; 
         <p id={explId} style={{ margin: 0, color: "var(--text-2)" }}>
           Access was turned off so it cannot try another way. Turn it back on yourself in AI access if you want to continue.
         </p>
-        <Actions>{[<Button key="ok" kind="primary" btnRef={okRef} onClick={onClose}>Understood</Button>]}</Actions>
+        <Actions><Button kind="primary" btnRef={okRef} onClick={onClose}>Understood</Button></Actions>
       </section>
     </Overlay>
   );
 }
 
-/* ---------- TrayOnboardingDialog ---------- */
-
-export function TrayOnboardingDialog({ onChoose }: { onChoose(minimizeToTray: boolean): void | Promise<void> }) {
-  const ref = useRef<HTMLElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const [chosen, setChosen] = useState(false);
-  const [err, setErr] = useState("");
-  const alive = useAlive();
-  const titleId = useId();
-  const descId = useId();
-  // A choice is required, so Escape and the backdrop do nothing here.
-  const z = useModalLayer(ref, { initialFocus: keepRef });
-
-  const choose = async (tray: boolean) => {
-    if (chosen) return;
-    setChosen(true);
-    setErr("");
-    try {
-      await onChoose(tray);
-    } catch (e) {
-      if (!alive.current) return;
-      setErr(errText(e));
-      setChosen(false);
-    }
-  };
-
-  return (
-    <Overlay z={z}>
-      <section ref={ref} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descId} tabIndex={-1} style={dialogBox(460)}>
-        <div>
-          <h2 id={titleId} style={title}>Keep Kestral running in the tray?</h2>
-          <p id={descId} style={lead}>
-            Tunnels and AI access keep working while the window is closed. You can change this in Settings.
-          </p>
-        </div>
-        <p role="alert" style={{ ...errLine, minHeight: 17 }}>{err}</p>
-        <Actions>
-          {[
-            <Button key="quit" disabled={chosen} title={chosen ? WORKING : undefined} onClick={() => choose(false)}>Quit</Button>,
-            <Button key="keep" kind="primary" btnRef={keepRef} disabled={chosen} title={chosen ? WORKING : undefined} onClick={() => choose(true)}>Keep in tray</Button>,
-          ]}
-        </Actions>
-      </section>
-    </Overlay>
-  );
-}

@@ -12,6 +12,7 @@ import type { PaneInput, PaneStage } from "./ui/termBus";
 import { Menu } from "./ui/Menu";
 import type { MenuEntry } from "./ui/Menu";
 import { WarningIcon } from "./ui/icons";
+import { Spinner } from "./ui/kit";
 import { IS_MAC, KEYS, errText, termFontStack } from "./ui/mock";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -194,18 +195,6 @@ function encodeSingleByte(text: string, enc: string): number[] {
     else out.push(0x3f);
   }
   return out;
-}
-
-function Spinner({ size, color, track }: { size: number; color: string; track: string }) {
-  const w = size > 16 ? 2.5 : 2;
-  const r = (size - w) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg aria-hidden="true" data-keep-motion width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: "none", animation: "kst-spin 0.8s linear infinite" }}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={w} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={w} strokeLinecap="round" strokeDasharray={`${c * 0.3} ${c}`} />
-    </svg>
-  );
 }
 
 /** Seconds spent on the current step, so a slow server never looks like a frozen app. Shown from 2 s on, in a slot that is always there. */
@@ -883,8 +872,8 @@ export function SshTerminal(props: SshTerminalProps) {
       ]
     : [];
 
-  const outline: CSSProperties = { display: "flex", alignItems: "center", height: 28, padding: "0 12px", border: `1px solid ${line}`, borderRadius: 6, background: "transparent", color: fg, fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-  const primary: CSSProperties = { ...outline, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
+  const secondary: CSSProperties = { display: "flex", alignItems: "center", height: 28, padding: "0 12px", border: 0, borderRadius: 6, background: `color-mix(in srgb, ${fg} 7%, transparent)`, color: fg, fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
+  const primary: CSSProperties = { ...secondary, background: `color-mix(in srgb, ${fg} 13%, transparent)`, fontWeight: 500 };
   const card: CSSProperties = { position: "absolute", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "safe center", gap: 12, padding: 20, overflow: "auto", background: bg, color: fg, fontSize: 13, textAlign: "center", boxSizing: "border-box" };
 
   const name = props.hostName;
@@ -911,7 +900,7 @@ export function SshTerminal(props: SshTerminalProps) {
 
       {conn.kind === "connecting" && !conn.quiet && (
         <div role="status" aria-live="polite" style={{ ...card, gap: 16 }}>
-          <Spinner size={28} color={fg} track={line} />
+          <Spinner size={28} />
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
             <div style={{ fontWeight: 500 }}>Connecting to {name}</div>
             <div style={{ height: 18, fontSize: 12, lineHeight: "18px", color: dim }}>
@@ -937,7 +926,7 @@ export function SshTerminal(props: SshTerminalProps) {
               const id = sessionRef.current;
               if (id) void invoke("ssh_close", { id }).catch(() => {});
             }}
-            style={outline}
+            style={secondary}
           >
             Cancel
           </button>
@@ -976,7 +965,7 @@ export function SshTerminal(props: SshTerminalProps) {
                 }}
                 style={{ width: 220, height: 28, padding: "0 10px", border: `1px solid ${line}`, borderRadius: 6, background: "transparent", color: fg, fontSize: 12, boxSizing: "border-box", outline: "none" }}
               />
-              <button type="submit" disabled={!pw} style={{ ...primary, opacity: pw ? 1 : 0.5, cursor: pw ? "pointer" : "default" }}>
+              <button type="submit" disabled={!pw} style={primary}>
                 Connect
               </button>
               <button
@@ -985,7 +974,7 @@ export function SshTerminal(props: SshTerminalProps) {
                   setPwOpen(false);
                   setPw("");
                 }}
-                style={outline}
+                style={secondary}
               >
                 Back
               </button>
@@ -995,16 +984,16 @@ export function SshTerminal(props: SshTerminalProps) {
               <button type="button" onClick={() => reconnect()} style={primary}>
                 Retry
               </button>
-              <button type="button" onClick={() => setPwOpen(true)} style={outline}>
+              <button type="button" onClick={() => setPwOpen(true)} style={secondary}>
                 Try a password
               </button>
               {props.onEditHost && (
-                <button type="button" onClick={props.onEditHost} style={outline}>
+                <button type="button" onClick={props.onEditHost} style={secondary}>
                   Edit host
                 </button>
               )}
               {props.onClosePane && (
-                <button type="button" onClick={props.onClosePane} style={outline}>
+                <button type="button" onClick={props.onClosePane} style={secondary}>
                   {props.alone ? "Close tab" : "Close pane"}
                 </button>
               )}
@@ -1025,12 +1014,12 @@ export function SshTerminal(props: SshTerminalProps) {
               Retry
             </button>
             {props.onEditHost && (
-              <button type="button" onClick={props.onEditHost} style={outline}>
+              <button type="button" onClick={props.onEditHost} style={secondary}>
                 Edit host
               </button>
             )}
             {props.onClosePane && (
-              <button type="button" onClick={props.onClosePane} style={outline}>
+              <button type="button" onClick={props.onClosePane} style={secondary}>
                 {props.alone ? "Close tab" : "Close pane"}
               </button>
             )}

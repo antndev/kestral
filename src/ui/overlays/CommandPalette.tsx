@@ -18,6 +18,7 @@ import {
   TerminalTabIcon,
 } from "../icons";
 import { Overlay, useModalLayer } from "./Dialogs";
+import { oneLine } from "../kit";
 import { parseTarget, type QuickConnect } from "../target";
 import { Stable } from "../Stable";
 
@@ -52,7 +53,6 @@ type Item = {
 
 const kbd: CSSProperties = { padding: "0 5px", border: "1px solid var(--line)", borderRadius: 4, fontFamily: "inherit", fontSize: 11, color: "var(--text-2)" };
 const groupTitle = (first: boolean): CSSProperties => ({ flex: "none", margin: first ? "6px 10px 4px" : "10px 10px 4px", fontSize: 12, fontWeight: 500, color: "var(--text-2)" });
-const ellipsis: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const ROW_HEIGHT = 48;
 const LIST_HEIGHT = 440;
 
@@ -389,17 +389,17 @@ export function CommandPalette({
                   >
                     <span
                       aria-hidden="true"
-                      style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "center", width: 32, height: 32, borderRadius: 6, background: isHost ? "var(--bg-raised)" : "transparent", color: "var(--text-2)" }}
+                      style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "center", width: 20, color: "var(--text-2)" }}
                     >
                       {item.icon}
                     </span>
                     {item.sub ? (
                       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-                        <span style={{ ...ellipsis, lineHeight: "18px", fontWeight: isHost ? 600 : undefined }}>{item.title}</span>
-                        <span style={{ ...ellipsis, lineHeight: "16px", color: "var(--text-2)", ...(item.monoSub ? { fontFamily: MONO, fontSize: 11 } : { fontSize: 12 }) }}>{item.sub}</span>
+                        <span style={{ ...oneLine, lineHeight: "18px", fontWeight: isHost ? 500 : undefined }}>{item.title}</span>
+                        <span style={{ ...oneLine, lineHeight: "16px", color: "var(--text-2)", ...(item.monoSub ? { fontFamily: MONO, fontSize: 11 } : { fontSize: 12 }) }}>{item.sub}</span>
                       </span>
                     ) : (
-                      <span style={{ ...ellipsis, flex: 1, minWidth: 0, lineHeight: "18px" }}>{item.title}</span>
+                      <span style={{ ...oneLine, flex: 1, minWidth: 0, lineHeight: "18px" }}>{item.title}</span>
                     )}
                     {active && item.host && (
                       <span style={{ flex: "none", display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--text-2)" }}>
@@ -427,13 +427,12 @@ export function CommandPalette({
           ))}
         </div>
 
-        <div style={{ flex: "none", display: "flex", flexWrap: "wrap", gap: 16, padding: "10px 16px", borderTop: "1px solid var(--line)", background: "var(--bg-side)", fontSize: 12, color: "var(--text-2)" }}>
-          <span><kbd style={kbd}>↑</kbd> <kbd style={kbd}>↓</kbd> move</span>
-          <span><kbd style={kbd}>↵</kbd> open</span>
-          <span><kbd style={kbd}>{IS_MAC ? "⇧↵" : "Shift+↵"}</kbd> SFTP</span>
-          {canSplit && <span><kbd style={kbd}>{KEYS.enter}</kbd> open in split</span>}
-          {!hostsOnly && <span><kbd style={kbd}>Tab</kbd> filter by type</span>}
-        </div>
+        {(canSplit || !hostsOnly) && (
+          <div style={{ flex: "none", display: "flex", flexWrap: "wrap", gap: 16, padding: "10px 16px", borderTop: "1px solid var(--line)", background: "var(--bg-side)", fontSize: 12, color: "var(--text-2)" }}>
+            {canSplit && <span><kbd style={kbd}>{KEYS.enter}</kbd> open in split</span>}
+            {!hostsOnly && <span><kbd style={kbd}>Tab</kbd> filter by type</span>}
+          </div>
+        )}
       </section>
     </Overlay>
   );

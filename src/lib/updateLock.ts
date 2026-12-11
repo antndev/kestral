@@ -26,6 +26,16 @@ type DownloadEvent = { event: string; data?: { contentLength?: number; chunkLeng
 export type PendingUpdate = { version: string; body?: string; downloadAndInstall(cb: (e: DownloadEvent) => void): Promise<void> };
 type UpdateWindow = { __kestralUpdate?: PendingUpdate };
 
+export function announceUpdate(found: boolean) {
+  window.dispatchEvent(new CustomEvent("kst-update", { detail: found }));
+}
+
+export function onUpdateAnnounced(fn: (found: boolean) => void): () => void {
+  const on = (e: Event) => fn((e as CustomEvent<boolean>).detail);
+  window.addEventListener("kst-update", on);
+  return () => window.removeEventListener("kst-update", on);
+}
+
 export function knownUpdate(): PendingUpdate | undefined {
   return (window as unknown as UpdateWindow).__kestralUpdate;
 }
@@ -34,6 +44,8 @@ export function rememberUpdate(u: PendingUpdate) {
   (window as unknown as UpdateWindow).__kestralUpdate = u;
 }
 
+const NO_UPDATE = "No update to install";
+
 async function pendingUpdate(): Promise<PendingUpdate> {
   const { check } = await import("@tauri-apps/plugin-updater");
   const found = await check().catch((e) => {
@@ -41,7 +53,10 @@ async function pendingUpdate(): Promise<PendingUpdate> {
     if (known) return known;
     throw e;
   });
-  if (!found) throw "No update to install";
+  if (!found) {
+    (window as unknown as UpdateWindow).__kestralUpdate = undefined;
+    throw NO_UPDATE;
+  }
   rememberUpdate(found);
   return found;
 }
@@ -91,7 +106,10 @@ export async function installUpdate() {
     }
   }
   updateLock.busy = false;
-  updateLock.setPhase({ kind: "error", message: friendlyUpdateError(lastErr) });
+  if (lastErr === NO_UPDATE) {
+    updateLock.setPhase({ kind: "idle" });
+    announceUpdate(false);
+  } else updateLock.setPhase({ kind: "error", message: friendlyUpdateError(lastErr) });
   throw lastErr;
 }
 

@@ -3,24 +3,19 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import * as api from "../../api";
 import type { ForwardKind, Host, PortForward } from "../../api";
 import { errText } from "../mock";
-import { ForwardIcon, PlusIcon, TrashIcon, WarningIcon } from "../icons";
-import { ConfirmDialog as SharedConfirm } from "../overlays/Dialogs";
+import { ForwardIcon, PlusIcon, TrashIcon } from "../icons";
+import { ConfirmDialog } from "../overlays/Dialogs";
 import { ItemMenu, MoreButton, useMenu, type MenuState } from "../Menu";
 import { Stable } from "../Stable";
-import { SegGroup, segItem } from "../SegGroup";
-import { AddButton, Block, Blocks, DetailHead, EditFooter, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, tabular, useLeave, whenLeft, type Fact } from "../kit";
+import { Segmented } from "../SegGroup";
+import { AddButton, StatusDot, linkBtn, dangerBtn, field as fieldStyle, fieldLabel, DetailHead, EditFooter, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, useLeave, whenLeft, type Fact } from "../kit";
 import { Select } from "../Select";
 
-const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+const formLabel: CSSProperties = { ...fieldLabel, ...oneLine };
 const input: CSSProperties = { width: "100%", height: 32, padding: "0 10px", borderWidth: 1, borderStyle: "solid", borderColor: "var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const dangerBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" };
-const linkBtn: CSSProperties = { flex: "none", height: 18, padding: 0, border: 0, background: "transparent", color: "var(--link)", fontSize: 12, lineHeight: "18px", textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", whiteSpace: "nowrap" };
+const webLink: CSSProperties = { ...linkBtn, flex: "none", height: 18, lineHeight: "18px", whiteSpace: "nowrap" };
 const formGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 };
 const addrPair: CSSProperties = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 84px", gap: 10 };
-
-function off(style: CSSProperties, disabled: boolean): CSSProperties {
-  return disabled ? { ...style, opacity: 0.5, cursor: "default" } : style;
-}
 
 function withPort(host: string, port: number | string): string {
   return host.includes(":") && !host.startsWith("[") ? `[${host}]:${port}` : `${host}:${port}`;
@@ -114,13 +109,6 @@ const blankDraft = (hostId: string): Draft => ({ name: "", kind: "local", listen
 
 const sameDraft = (a: Draft, b: Draft) => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
 
-function listenOf(d: Draft, hostName: string): string {
-  const port = d.listenPort.trim();
-  if (!port) return "";
-  const b = d.listenHost.trim() || (d.kind === "remote" ? "localhost" : "127.0.0.1");
-  return withPort(d.kind === "remote" && hostName && isLoopbackBind(b) ? hostName : b, port);
-}
-
 function destOf(d: Draft): string {
   if (d.kind === "dynamic") return "Any";
   const port = d.destPort.trim();
@@ -138,26 +126,6 @@ type StartMode = "manual" | "open" | "connect" | "both";
 const START_MODES: StartMode[] = ["manual", "open", "connect"];
 const START_LABEL: Record<StartMode, string> = { manual: "Manually", open: "When Kestral opens", connect: "When the host connects", both: "When Kestral opens or the host connects" };
 const startModeOf = (d: Draft): StartMode => (d.autostart ? (d.startOnConnect ? "both" : "open") : d.startOnConnect ? "connect" : "manual");
-
-function Toggle({ on, busy, disabled, label, title, onClick }: { on: boolean; busy: boolean; disabled?: boolean; label: string; title?: string; onClick(): void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={label}
-      aria-busy={busy}
-      disabled={busy || disabled}
-      title={disabled ? "Save the rule first" : title}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      style={{ position: "relative", display: "block", flex: "none", width: 30, height: 18, padding: 0, border: 0, borderRadius: 9, background: on ? "var(--ok)" : "var(--light-ring)", cursor: busy || disabled ? "default" : "pointer", opacity: disabled ? 0.4 : busy ? 0.6 : 1 }}
-    >
-      <span aria-hidden="true" style={{ position: "absolute", top: 2, left: on ? 14 : 2, width: 14, height: 14, borderRadius: "50%", background: "#FFFFFF", transition: "left .12s" }} />
-    </button>
-  );
-}
 
 const At = ({ addr, where }: { addr: string; where: string }) => (
   <span title={`${addr} on ${where}`}>
@@ -187,11 +155,13 @@ function reachOf(d: Draft, hostName: string): ReactNode {
 }
 
 function routeOf(it: Item): string {
-  const listen = listenOf(it.d, it.hostName);
-  const dest = it.d.kind === "dynamic" ? "" : destOf(it.d);
-  const path = listen && dest ? `${listen} to ${dest}` : listen || (dest ? `to ${dest}` : "");
-  const rest = [path, it.hostName ? `via ${it.hostName}` : ""].filter(Boolean).join(" ");
-  return rest ? `${KIND_LABEL[it.d.kind]} · ${rest}` : KIND_LABEL[it.d.kind];
+  const d = it.d;
+  const port = d.listenPort.trim();
+  const bind = d.listenHost.trim();
+  const listen = !port ? "" : isLoopbackBind(bind) ? port : withPort(bind, port);
+  const dest = d.kind === "dynamic" ? "" : destOf(d);
+  const path = d.kind === "dynamic" ? `SOCKS ${listen}`.trim() : [d.kind === "remote" ? "Remote" : "", listen, dest && `→ ${dest}`].filter(Boolean).join(" ");
+  return [path, it.hostName].filter(Boolean).join(" · ");
 }
 
 export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfirmHosts }: { hosts: Host[]; onHostsChanged(): void; onConfirmHosts?(hostIds: string[], then: () => void): void }) {
@@ -209,20 +179,13 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
   const [filter, setFilter] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const menu = useMenu<string>();
-  const alive = useRef(true);
+  const alive = useAlive();
   const focusName = useRef(false);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const itemRefs = useRef(new Map<string, HTMLButtonElement>());
   const prevSel = useRef<string | null>(null);
 
   useEffect(() => setHosts(hostsProp), [hostsProp]);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
 
   const refreshActive = useCallback(async () => {
     try {
@@ -409,12 +372,18 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
                           if (el) itemRefs.current.set(it.id, el);
                           else itemRefs.current.delete(it.id);
                         }}
-                        icon={err && !on ? <WarningIcon /> : <ForwardIcon />}
-                        iconColor={on ? "var(--ok)" : err ? "var(--err)" : undefined}
-                        title={<span title={it.name}>{it.name}</span>}
+                        icon={<ForwardIcon />}
+                        badge={<StatusDot status={on ? "ok" : err ? "err" : "idle"} />}
+                        title={
+                          <span title={it.name}>
+                            {it.name}
+                            {on && <span style={srOnly}> running</span>}
+                          </span>
+                        }
                         sub={<span title={routeOf(it)}>{routeOf(it)}</span>}
                         selected={it.id === selectedId}
                         onSelect={() => select(it.id)}
+                        onOpen={r && !on && !pending[it.id] ? () => whenLeft(() => void toggle(r)) : undefined}
                         onMenu={
                           r && !formOpen
                             ? (e) => {
@@ -424,13 +393,6 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
                             : undefined
                         }
                         onKeyDown={(e) => arrowNav(shown, i, e, select, (id) => itemRefs.current.get(id)?.focus())}
-                        trailing={
-                          r ? (
-                            <Toggle on={on} busy={!!pending[it.id]} label={`${it.name} active`} title={err ? `Could not start: ${err}` : undefined} onClick={() => whenLeft(() => void toggle(r))} />
-                          ) : (
-                            <Toggle on={false} busy={false} disabled label={`${it.name} active`} onClick={() => {}} />
-                          )
-                        }
                       />
                     );
                   })}
@@ -502,7 +464,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
       )}
 
       {review && (
-        <SharedConfirm
+        <ConfirmDialog
           key={review.seq}
           guarded
           title="Changed by AI"
@@ -513,12 +475,14 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
           onClose={() => setReview(null)}
         >
           <Facts rows={[...routeFacts(draftOf(review.r), review.r.host.name), ["Reachable", reachOf(draftOf(review.r), review.r.host.name)]]} />
-        </SharedConfirm>
+        </ConfirmDialog>
       )}
       {confirmDelete && (
-        <ConfirmDeleteDialog
-          name={ruleName(confirmDelete.f)}
-          hostName={confirmDelete.host.name}
+        <ConfirmDialog
+          title="Delete rule"
+          message={`Delete "${ruleName(confirmDelete.f)}" on ${confirmDelete.host.name}? A running tunnel is stopped first. This cannot be undone.`}
+          confirmLabel="Delete rule"
+          danger
           onConfirm={() => deleteRule(confirmDelete)}
           onClose={() => setConfirmDelete(null)}
         />
@@ -578,14 +542,7 @@ function RuleDetail({
   const editMode = editing || !row;
   const focusTo = useRef<"name" | "edit" | null>(null);
   const editRef = useRef<HTMLButtonElement | null>(null);
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useAlive();
 
   useEffect(() => {
     const to = focusTo.current;
@@ -758,15 +715,15 @@ function RuleDetail({
   };
   useLeave(editMode && leave);
 
-  const status: { dot: string; text: string } = pending === "start"
-      ? { dot: "var(--warn)", text: "Starting…" }
+  const statusText = pending === "start"
+      ? "Starting…"
       : pending === "stop"
-        ? { dot: "var(--warn)", text: "Stopping…" }
+        ? "Stopping…"
         : active
-          ? { dot: "var(--ok)", text: connections > 0 ? `Active, ${connections} ${connections === 1 ? "connection" : "connections"}` : "Active" }
+          ? connections > 0 ? `Active, ${connections} ${connections === 1 ? "connection" : "connections"}` : "Active"
           : error
-            ? { dot: "var(--err)", text: `Could not start: ${error}` }
-            : { dot: "var(--ring-idle)", text: "Stopped" };
+            ? `Could not start: ${error}`
+            : "Stopped";
 
   const web = row ? webUrl(row.f) : null;
   const openWeb = (url: string) => void openUrl(url).catch((e) => setFormErr(errText(e)));
@@ -783,7 +740,6 @@ function RuleDetail({
   const msgColor = msg?.tone === "err" ? "var(--err)" : msg?.tone === "warn" ? "var(--warn)" : "var(--text-3)";
 
   const field = (k: keyof Draft, base: CSSProperties): CSSProperties => (bad[k] ? { ...base, borderColor: "var(--err)" } : base);
-  const segBtn = (on: boolean): CSSProperties => segItem(on, { padding: "0 12px" });
   const pickKind = (k: ForwardKind) => {
     if (k === kind) return;
     const patch: Partial<Draft> = { kind: k };
@@ -814,11 +770,10 @@ function RuleDetail({
   const sub = row && (
     <>
       <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
-        <span aria-hidden="true" style={{ width: 8, height: 8, flex: "none", borderRadius: "50%", background: status.dot }} />
-        <span title={status.text} style={oneLine}>{status.text}</span>
+        <span title={statusText} style={oneLine}>{statusText}</span>
       </span>
       {web && (
-        <button type="button" disabled={!active} onClick={() => openWeb(web)} style={{ ...linkBtn, visibility: active ? "visible" : "hidden" }}>
+        <button type="button" disabled={!active} onClick={() => openWeb(web)} style={{ ...webLink, visibility: active ? "visible" : "hidden" }}>
           Open in browser
         </button>
       )}
@@ -837,7 +792,7 @@ function RuleDetail({
           sub={sub}
           actions={
             <>
-              <button type="button" onClick={onToggle} disabled={busy} style={off(primaryBtn, busy)}>
+              <button type="button" onClick={onToggle} disabled={busy} style={primaryBtn}>
                 <Stable text={toggleLabel} alts={["Start", "Stop", "Starting…", "Stopping…"]} />
               </button>
               <button ref={editRef} type="button" aria-label={`Edit ${title}`} onClick={startEdit} style={pageBtn}>
@@ -861,12 +816,8 @@ function RuleDetail({
           />
         )}
 
-        <Blocks>
-          <Block title="Forwarding">
-            <Facts rows={routeFacts(saved, hostName)} />
-          </Block>
-          <Block title="Behaviour">
-            <Facts
+          <Facts rows={routeFacts(saved, hostName)} />
+          <Facts
               rows={[
                 [
                   "Start",
@@ -875,7 +826,7 @@ function RuleDetail({
                     value={startModeOf(saved)}
                     disabled={saving}
                     onChange={(e) => void saveStart(e.target.value as StartMode)}
-                    style={{ maxWidth: "100%", height: 18, margin: "0 0 0 -4px", padding: "0 2px", border: 0, borderRadius: 4, background: "transparent", color: "var(--text)", font: "inherit", cursor: saving ? "default" : "pointer" }}
+                    style={{ ...fieldStyle, width: 200, maxWidth: "100%", height: 28, marginLeft: "auto" }}
                   >
                     {START_MODES.map((m) => (
                       <option key={m} value={m}>{START_LABEL[m]}</option>
@@ -886,8 +837,6 @@ function RuleDetail({
                 ["Reachable", reachOf(saved, hostName)],
               ]}
             />
-          </Block>
-        </Blocks>
 
         <p role="status" title={note?.text} style={{ ...oneLine, height: 18, margin: 0, fontSize: 12, lineHeight: "18px", color: note?.err ? "var(--err)" : "var(--warn)" }}>
           <span key={note?.text} role={note?.err ? "alert" : undefined}>{note?.text}</span>
@@ -909,30 +858,17 @@ function RuleDetail({
       <DetailHead title={title} sub={sub} />
 
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-        <span style={fieldLabel}>Type</span>
-        <SegGroup label="Type" value={kind} style={{ flex: "none" }}>
-          {(["local", "remote", "dynamic"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kind === k}
-              title={KIND_HINT[k]}
-              onClick={() => pickKind(k)}
-              style={segBtn(kind === k)}
-            >
-              {KIND_LABEL[k]}
-            </button>
-          ))}
-        </SegGroup>
+        <span style={formLabel}>Type</span>
+        <Segmented label="Type" value={kind} options={(["local", "remote", "dynamic"] as const).map((k) => ({ value: k, label: KIND_LABEL[k], title: KIND_HINT[k] }))} onChange={pickKind} />
       </div>
 
       <div style={formGrid}>
         <div style={{ minWidth: 0 }}>
-          <label htmlFor="pf-name" style={fieldLabel}>Name</label>
+          <label htmlFor="pf-name" style={formLabel}>Name</label>
           <input id="pf-name" ref={nameRef} type="text" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder={draft.listenPort.trim() ? `Port ${draft.listenPort.trim()}` : "Optional"} style={input} />
         </div>
         <div style={{ minWidth: 0 }}>
-          <label htmlFor="pf-via" style={fieldLabel}>Through host</label>
+          <label htmlFor="pf-via" style={formLabel}>Through host</label>
           <Select id="pf-via" value={throughHost ? draft.hostId : ""} onChange={(e) => set({ hostId: e.target.value })} aria-invalid={bad.hostId || undefined} style={field("hostId", { ...input, padding: "0 8px" })}>
             {!throughHost && (
               <option value="" disabled>
@@ -946,17 +882,17 @@ function RuleDetail({
         </div>
         <div style={addrPair}>
           <div style={{ minWidth: 0 }}>
-            <label htmlFor="pf-listen" style={fieldLabel}>{kind === "remote" ? `Listen on ${throughHost?.name ?? "the host"}` : "Listen on this computer"}</label>
+            <label htmlFor="pf-listen" style={formLabel}>{kind === "remote" ? `Listen on ${throughHost?.name ?? "the host"}` : "Listen on this computer"}</label>
             <input id="pf-listen" type="text" value={draft.listenHost} onChange={(e) => set({ listenHost: e.target.value })} placeholder={listenDefault} spellCheck={false} aria-invalid={bad.listenHost || undefined} style={field("listenHost", input)} />
           </div>
           <div>
-            <label htmlFor="pf-lport" style={fieldLabel}>Port</label>
+            <label htmlFor="pf-lport" style={formLabel}>Port</label>
             <input id="pf-lport" type="text" inputMode="numeric" value={draft.listenPort} onChange={(e) => set({ listenPort: e.target.value })} aria-invalid={bad.listenPort || undefined} style={field("listenPort", input)} />
           </div>
         </div>
         <div style={addrPair}>
           <div style={{ minWidth: 0 }}>
-            <label htmlFor="pf-dest" style={fieldLabel}>{kind === "remote" ? "Destination on this computer" : "Destination"}</label>
+            <label htmlFor="pf-dest" style={formLabel}>{kind === "remote" ? "Destination on this computer" : "Destination"}</label>
             <input
               id="pf-dest"
               type="text"
@@ -970,7 +906,7 @@ function RuleDetail({
             />
           </div>
           <div>
-            <label htmlFor="pf-dport" style={fieldLabel}>Port</label>
+            <label htmlFor="pf-dport" style={formLabel}>Port</label>
             <input id="pf-dport" type="text" inputMode="numeric" disabled={dynamic} value={dynamic ? "" : draft.destPort} onChange={(e) => set({ destPort: e.target.value })} aria-invalid={bad.destPort || undefined} style={field("destPort", dynamic ? { ...input, opacity: 0.6 } : input)} />
           </div>
         </div>
@@ -985,34 +921,21 @@ function RuleDetail({
         <EditFooter
           left={
             row ? (
-              <button type="button" onClick={onDelete} disabled={locked} title={pending ? "Wait until the tunnel has started or stopped" : undefined} style={off(dangerBtn, locked)}>
+              <button type="button" onClick={onDelete} disabled={locked} title={pending ? "Wait until the tunnel has started or stopped" : undefined} style={dangerBtn}>
                 <TrashIcon />
                 Delete rule
               </button>
             ) : undefined
           }
         >
-          <button type="button" onClick={cancelEdit} disabled={saving} style={off(pageBtn, saving)}>
+          <button type="button" onClick={cancelEdit} disabled={saving} style={pageBtn}>
             Cancel
           </button>
-          <button type="submit" disabled={!dirty || saving || !!pending} title={!dirty ? "No changes to save" : pending ? "Wait until the tunnel has started or stopped" : undefined} style={off(primaryBtn, !dirty || saving || !!pending)}>
+          <button type="submit" disabled={!dirty || saving || !!pending} title={!dirty ? "No changes to save" : pending ? "Wait until the tunnel has started or stopped" : undefined} style={primaryBtn}>
             <Stable text={saving ? "Saving…" : "Save"} alts={["Save", "Saving…"]} />
           </button>
         </EditFooter>
       </div>
     </form>
-  );
-}
-
-function ConfirmDeleteDialog({ name, hostName, onConfirm, onClose }: { name: string; hostName: string; onConfirm(): Promise<void>; onClose(): void }) {
-  return (
-    <SharedConfirm
-      title="Delete rule"
-      message={`Delete "${name}" on ${hostName}? A running tunnel is stopped first. This cannot be undone.`}
-      confirmLabel="Delete rule"
-      danger
-      onConfirm={onConfirm}
-      onClose={onClose}
-    />
   );
 }

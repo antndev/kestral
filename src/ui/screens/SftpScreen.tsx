@@ -10,7 +10,7 @@ import * as api from "../../api";
 import type { FileEntry, Host } from "../../api";
 import { usePrefs } from "../../lib/prefs";
 import { IS_MAC, MOD, MONO, errText, fmtDate, fmtPerms, fmtSize } from "../mock";
-import { ConfirmDialog, Overlay, VisibleLine, hasHidden, useModalLayer, visibleText } from "../overlays/Dialogs";
+import { ConfirmDialog, Modal, VisibleLine, hasHidden, visibleText } from "../overlays/Dialogs";
 import {
   CheckIcon,
   ChevronIcon,
@@ -18,6 +18,9 @@ import {
   CopyIcon,
   DownloadIcon,
   FileIcon,
+  FilePlusIcon,
+  LinkIcon,
+  ParentIcon,
   FolderIcon,
   FolderPlusIcon,
   RefreshIcon,
@@ -25,6 +28,7 @@ import {
   UploadIcon,
   WarningIcon,
 } from "../icons";
+import { Actions, Spinner, dangerBtn, iconBtn, smallPrimaryBtn, keyboardFocus, oneLine, pageBtn, smallBtn, srOnly, useAlive } from "../kit";
 import { Stable } from "../Stable";
 import { Menu } from "../Menu";
 import type { MenuAnchor, MenuEntry } from "../Menu";
@@ -32,39 +36,11 @@ import { Select } from "../Select";
 
 // ---------------------------------------------------------------- icons
 
-function Svg({ size = 14, children }: { size?: number; children: ReactNode }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-const FilePlusIcon = () => (
-  <Svg>
-    <path d="M4 1.75h5l3 3v9.5H4z" />
-    <path d="M9 1.75v3h3M8 7.5v4M6 9.5h4" />
-  </Svg>
-);
-const LinkIcon = () => (
-  <Svg>
-    <path d="M6.75 9.25a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9" />
-    <path d="M9.25 6.75a2.6 2.6 0 0 0-3.7 0l-2.1 2.1a2.6 2.6 0 0 0 3.7 3.7l.9-.9" />
-  </Svg>
-);
-const ParentIcon = () => (
-  <Svg>
-    <path d="M3.5 6.5 7 3l3.5 3.5" />
-    <path d="M7 3v6.5a3 3 0 0 0 3 3h2.5" />
-  </Svg>
-);
-
 // ---------------------------------------------------------------- styles
 
-const toolBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 28, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-const iconBtn: CSSProperties = { ...toolBtn, width: 28, padding: 0, justifyContent: "center" };
-const primaryBtn: CSSProperties = { ...toolBtn, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
+const toolBtn: CSSProperties = { ...smallBtn, width: 28, padding: 0, justifyContent: "center" };
 const ghostBtn: CSSProperties = { height: 24, padding: "0 8px", border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", fontSize: 12, cursor: "pointer" };
-const smallIconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 24, height: 24, padding: 0, border: 0, borderRadius: 4, background: "transparent", color: "var(--text-2)", cursor: "pointer" };
+const smallIconBtn: CSSProperties = { ...iconBtn, width: 24, height: 24 };
 // Sticky header cells lose collapsed borders while scrolling, so the bottom rule is an inset shadow.
 const th: CSSProperties = { position: "sticky", top: 0, zIndex: 1, height: 28, padding: "0 12px", fontWeight: 500, textAlign: "left", color: "var(--text-2)", boxShadow: "inset 0 -1px 0 var(--line)", background: "var(--bg)", whiteSpace: "nowrap", overflow: "hidden" };
 const td: CSSProperties = { padding: "0 12px", color: "var(--text-2)", borderBottom: "1px solid var(--line-soft)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -72,13 +48,7 @@ const nameCell: CSSProperties = { height: 32, padding: "0 12px", borderBottom: "
 const miniInput: CSSProperties = { flex: 1, minWidth: 0, height: 28, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontFamily: MONO, fontSize: 12, boxSizing: "border-box" };
 const selectStyle: CSSProperties = { height: 28, maxWidth: 180, padding: "0 6px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", fontSize: 12, fontWeight: 500 };
 const transferRow: CSSProperties = { display: "grid", gridTemplateColumns: "16px minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.5fr) 110px 24px", alignItems: "center", gap: 12, height: 36, padding: "0 12px", borderTop: "1px solid var(--line-soft)", fontSize: 12 };
-const ellipsis: CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 const inlineInput: CSSProperties = { flex: 1, minWidth: 0, height: 24, padding: "0 6px", border: "1px solid var(--focus)", borderRadius: 4, background: "var(--bg)", color: "var(--text)", fontSize: 12, outline: "none", boxSizing: "border-box" };
-
-function disabledStyle(base: CSSProperties, disabled: boolean): CSSProperties {
-  return disabled ? { ...base, opacity: 0.5, cursor: "default" } : base;
-}
 
 // ---------------------------------------------------------------- paths and file systems
 
@@ -950,12 +920,12 @@ function StatusLine({ error, action, onDismiss, children }: { error: string; act
           <span style={{ display: "flex", flex: "none", color: "var(--err)" }}>
             <WarningIcon size={12} />
           </span>
-          <span role="alert" data-selectable title={error} style={{ ...ellipsis, flex: 1, minWidth: 0, color: "var(--err)" }}>
+          <span role="alert" data-selectable title={error} style={{ ...oneLine, flex: 1, minWidth: 0, color: "var(--err)" }}>
             {error}
           </span>
           {action}
           {onDismiss && (
-            <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onDismiss} style={{ ...smallIconBtn, width: 20, height: 20, flex: "none", color: "var(--err)" }}>
+            <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onDismiss} style={{ ...iconBtn, width: 20, height: 20, color: "var(--err)" }}>
               <CloseIcon />
             </button>
           )}
@@ -972,10 +942,10 @@ function NoteText({ note }: { note: Note }) {
     <span role="status" style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, color: note.tone === "ok" ? "var(--ok)" : "var(--text-2)" }}>
       {note.tone === "ok" && (
         <span style={{ display: "flex", flex: "none" }}>
-          <CheckIcon size={12} />
+          <CheckIcon />
         </span>
       )}
-      <span title={note.text} style={ellipsis}>
+      <span title={note.text} style={oneLine}>
         {note.text}
       </span>
     </span>
@@ -1007,7 +977,7 @@ function Btn({
       onClick={(ev) => {
         if (!disabled) onClick(ev);
       }}
-      style={disabledStyle(style, disabled)}
+      style={disabled ? { ...style, opacity: 0.5, cursor: "default" } : style}
     >
       {children}
     </button>
@@ -1025,58 +995,28 @@ interface ChoiceSpec {
 
 /** Non-destructive question with up to three answers. Escape and a backdrop click cancel. */
 function ChoiceDialog({ spec, onClose }: { spec: ChoiceSpec; onClose(): void }) {
-  const ref = useRef<HTMLElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  const descId = useId();
-  const z = useModalLayer(ref, { onEscape: onClose, initialFocus: spec.danger ? cancelRef : confirmRef });
-  const btn: CSSProperties = { height: 32, padding: "0 14px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontSize: "inherit", cursor: "pointer", whiteSpace: "nowrap", outlineColor: "var(--focus)", outlineOffset: 2 };
-  // Listed in macOS order (primary last); Windows and Linux put the primary action first.
-  const buttons = [
-    <button key="cancel" ref={cancelRef} type="button" onClick={onClose} style={btn}>
-      Cancel
-    </button>,
-    spec.secondary && (
-      <button
-        key="secondary"
-        type="button"
-        onClick={() => {
-          onClose();
-          spec.secondary?.onSelect();
-        }}
-        style={btn}
-      >
-        {spec.secondary.label}
-      </button>
-    ),
-    <button
-      key="confirm"
-      ref={confirmRef}
-      type="button"
-      onClick={() => {
-        onClose();
-        spec.onConfirm();
-      }}
-      style={spec.danger ? { ...btn, border: "1px solid var(--err)", background: "transparent", color: "var(--err)" } : { ...btn, padding: "0 16px", border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 }}
-    >
-      {spec.confirmLabel}
-    </button>,
-  ].filter(Boolean);
+  const pick = (fn: () => void) => () => {
+    onClose();
+    fn();
+  };
   return (
-    <Overlay z={z} onBackdrop={spec.danger ? undefined : onClose}>
-      <section ref={ref} role={spec.danger ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby={titleId} aria-describedby={descId} tabIndex={-1} style={{ width: 440, maxWidth: "100%", maxHeight: "100%", overflow: "auto", display: "flex", flexDirection: "column", gap: 18, padding: 24, borderRadius: 12, background: "var(--bg)", color: "var(--text)", boxShadow: "var(--shadow)", boxSizing: "border-box", outline: "none" }}>
-        <div>
-          <h2 id={titleId} style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            {spec.title}
-          </h2>
-          <p id={descId} style={{ margin: "6px 0 0", color: "var(--text-2)", overflowWrap: "anywhere" }}>
-            {spec.message}
-          </p>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>{IS_MAC ? buttons : buttons.reverse()}</div>
-      </section>
-    </Overlay>
+    <Modal title={spec.title} description={spec.message} dismissable={!spec.danger} alert={spec.danger} initialFocus={spec.danger ? cancelRef : confirmRef} onClose={onClose}>
+      <Actions>
+        <button ref={cancelRef} type="button" onClick={onClose} style={pageBtn}>
+          Cancel
+        </button>
+        {spec.secondary && (
+          <button type="button" onClick={pick(spec.secondary.onSelect)} style={pageBtn}>
+            {spec.secondary.label}
+          </button>
+        )}
+        <button ref={confirmRef} type="button" onClick={pick(spec.onConfirm)} style={spec.danger ? dangerBtn : { ...pageBtn, fontWeight: 500 }}>
+          {spec.confirmLabel}
+        </button>
+      </Actions>
+    </Modal>
   );
 }
 
@@ -1210,15 +1150,15 @@ function TransferRow({ t, retryBlocked, onCancel, onRetry }: { t: Transfer; retr
       <span role="img" aria-label={dirLabel} title={t.kind === "copy" ? `From ${t.srcHostName ?? "another host"} to ${t.hostName}` : undefined} style={{ color: "var(--text-2)", display: "flex" }}>
         {t.kind === "up" ? <UploadIcon /> : t.kind === "down" ? <DownloadIcon /> : <CopyIcon />}
       </span>
-      <span title={visibleText(t.name)} style={ellipsis}>
+      <span title={visibleText(t.name)} style={oneLine}>
         <VisibleLine text={t.name} />
       </span>
       {t.state === "failed" ? (
-        <span data-selectable title={t.error} style={{ ...ellipsis, fontSize: 12, color: "var(--err)" }}>
+        <span data-selectable title={t.error} style={{ ...oneLine, fontSize: 12, color: "var(--err)" }}>
           {t.error}
         </span>
       ) : (
-        <span title={`to ${t.target}`} style={{ ...ellipsis, fontFamily: MONO, fontSize: 12, color: "var(--text-2)" }}>
+        <span title={`to ${t.target}`} style={{ ...oneLine, fontFamily: MONO, fontSize: 12, color: "var(--text-2)" }}>
           to {t.target}
         </span>
       )}
@@ -1440,7 +1380,7 @@ function PaneView({
           </option>
         ))}
       </Select>
-      <Btn ariaLabel="Parent folder" title={ready && atRoot ? "Already at the top folder" : "Parent folder"} disabled={!ready || atRoot} onClick={() => pane.goUp()} style={iconBtn}>
+      <Btn ariaLabel="Parent folder" title={ready && atRoot ? "Already at the top folder" : "Parent folder"} disabled={!ready || atRoot} onClick={() => pane.goUp()} style={toolBtn}>
         <ParentIcon />
       </Btn>
       <label htmlFor={`${uid}-path`} style={srOnly}>
@@ -1462,7 +1402,7 @@ function PaneView({
           }
         }}
         onBlur={() => setPathDraft(pane.cwd)}
-        style={disabledStyle(miniInput, !ready)}
+        style={{ ...miniInput, opacity: ready ? 1 : 0.5 }}
       />
     </div>
   );
@@ -1477,9 +1417,7 @@ function PaneView({
   } else if (pane.phase === "connecting") {
     body = (
       <div role="status" style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, color: "var(--text-2)" }}>
-        <Spin on>
-          <RefreshIcon />
-        </Spin>
+        <Spinner size={14} />
         {pane.loc.kind === "local" ? "Opening this computer…" : `Connecting to ${label}…`}
       </div>
     );
@@ -1491,7 +1429,7 @@ function PaneView({
         </span>
         <span style={{ fontWeight: 500 }}>{pane.loc.kind === "local" ? "Could not open this computer" : `Could not connect to ${label}`}</span>
         <span style={{ maxWidth: 380, fontSize: 12, color: "var(--err)", overflowWrap: "anywhere" }}>{pane.connectError}</span>
-        <button type="button" onClick={() => pane.reconnect()} style={toolBtn}>
+        <button type="button" onClick={() => pane.reconnect()} style={smallBtn}>
           <RefreshIcon />
           Retry
         </button>
@@ -1506,8 +1444,9 @@ function PaneView({
         tabIndex={0}
         aria-label={`${label} files`}
         onKeyDown={onKeyDown}
-        onFocus={(ev) => setListFocus(ev.target === ev.currentTarget && ev.currentTarget.matches(":focus-visible"))}
+        onFocus={(ev) => setListFocus(ev.target === ev.currentTarget && keyboardFocus(ev.currentTarget))}
         onBlur={() => setListFocus(false)}
+        onPointerDown={() => setListFocus(false)}
         onClick={(ev) => {
           if (!(ev.target as HTMLElement).closest("tr[data-row], thead, input, button")) pane.clearSelection();
         }}
@@ -1592,7 +1531,7 @@ function PaneView({
                   }}
                   style={{ background: isDropDir ? "var(--accent-tint)" : isSel ? "var(--sel)" : undefined, boxShadow: isDropDir ? "inset 0 0 0 1px var(--focus)" : undefined, cursor: "default" }}
                 >
-                  <td style={isSel && !isDropDir ? { ...nameCell, boxShadow: "inset 2px 0 0 var(--accent)" } : nameCell}>
+                  <td style={nameCell}>
                     <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                       <span title={e.is_symlink ? "Symbolic link" : undefined} style={{ color: "var(--text-2)", display: "flex", flex: "none" }}>
                         {e.is_symlink ? <LinkIcon /> : e.is_dir ? <FolderIcon /> : <FileIcon />}
@@ -1621,7 +1560,7 @@ function PaneView({
                           style={inlineInput}
                         />
                       ) : (
-                        <span title={visibleText(e.name)} style={{ ...ellipsis, color: hidden ? "var(--text-2)" : "var(--text)" }}>
+                        <span title={visibleText(e.name)} style={{ ...oneLine, color: hidden ? "var(--text-2)" : "var(--text)" }}>
                           <VisibleLine text={e.name} />
                         </span>
                       )}
@@ -1671,16 +1610,14 @@ function PaneView({
       {pane.note ? (
         <NoteText note={pane.note} />
       ) : (
-        <span style={{ ...ellipsis, flex: 1, minWidth: 0 }}>
+        <span style={{ ...oneLine, flex: 1, minWidth: 0 }}>
           {ready && (selCount > 0 ? `${selCount} of ${itemCount(shown)} selected` : itemCount(shown))}
           {ready && pane.hiddenCount > 0 ? `, ${pane.hiddenCount} hidden` : ""}
         </span>
       )}
       {pane.busy && (
         <span role="status" aria-label="Working" title="Working…" style={{ display: "flex", flex: "none", marginLeft: "auto", padding: "0 6px" }}>
-          <Spin on>
-            <RefreshIcon size={12} />
-          </Spin>
+          <Spinner size={12} />
         </span>
       )}
     </StatusLine>
@@ -1738,18 +1675,18 @@ function EditorView({ pane, editor, label, onClose }: { pane: Pane; editor: Edit
           <FileIcon />
         </span>
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-          <span style={{ ...ellipsis, fontWeight: 500 }}>
+          <span style={{ ...oneLine, fontWeight: 500 }}>
             {editor.name}
             {dirty ? " •" : ""}
           </span>
-          <span title={editor.path} style={{ ...ellipsis, fontFamily: MONO, fontSize: 11, color: "var(--text-2)" }}>
+          <span title={editor.path} style={{ ...oneLine, fontFamily: MONO, fontSize: 11, color: "var(--text-2)" }}>
             {label}: {editor.path}
           </span>
         </span>
-        <Btn onClick={onClose} disabled={editor.saving} style={toolBtn}>
+        <Btn onClick={onClose} disabled={editor.saving} style={smallBtn}>
           Close
         </Btn>
-        <Btn onClick={() => void pane.saveEditor()} disabled={editor.saving || !dirty} title={`Save (${MOD}+S)`} style={primaryBtn}>
+        <Btn onClick={() => void pane.saveEditor()} disabled={editor.saving || !dirty} title={`Save (${MOD}+S)`} style={smallPrimaryBtn}>
           <Stable text={editor.saving ? "Saving…" : "Save"} alts={["Save", "Saving…"]} />
         </Btn>
       </div>
@@ -1841,7 +1778,7 @@ export function SftpScreen({
   onConfirmHosts?(hostIds: string[], then: () => void): void;
   /** Bump to re-apply `host` to a pane even when it is the same host as before. */
   openRequest?: number;
-  onStatus?(s: "connecting" | "connected" | "error" | "closed"): void;
+  onStatus?(s: "connecting" | "connected" | "error" | "closed", hostId?: string): void;
   onUnsavedChange?(reason: string | null): void;
 }) {
   const { sftpShowHidden, setSftpShowHidden, sftpAutoRefresh } = usePrefs();
@@ -1870,14 +1807,7 @@ export function SftpScreen({
   activeRef.current = active;
   const focusRef = useRef(focus);
   focusRef.current = focus;
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
+  const mounted = useAlive();
   const hostById = useCallback((id: string) => hosts.find((x) => x.id === id) ?? null, [hosts]);
   const paneLabel = (p: Pane) => (p.loc.kind === "local" ? "this computer" : p.loc.kind === "remote" ? hostById(p.loc.hostId)?.name ?? "host" : "");
 
@@ -2115,11 +2045,13 @@ export function SftpScreen({
 
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
-  const hostPane = host ? SIDES.map((sd) => panes[sd]).find((p) => p.loc.kind === "remote" && p.loc.hostId === host.id) : undefined;
+  const remotes = SIDES.map((sd) => panes[sd]).filter((p) => p.loc.kind === "remote");
+  const hostPane = remotes.find((p) => p.loc.kind === "remote" && p.loc.hostId === host?.id) ?? remotes[0];
   const hostPhase = hostPane?.phase ?? "idle";
+  const shownId = hostPane?.loc.kind === "remote" ? hostPane.loc.hostId : undefined;
   useEffect(() => {
-    onStatusRef.current?.(hostPhase === "ready" ? "connected" : hostPhase === "connecting" ? "connecting" : hostPhase === "error" ? "error" : "closed");
-  }, [hostPhase]);
+    onStatusRef.current?.(hostPhase === "ready" ? "connected" : hostPhase === "connecting" ? "connecting" : hostPhase === "error" ? "error" : "closed", shownId);
+  }, [hostPhase, shownId]);
 
   const unsavedRef = useRef(onUnsavedChange);
   unsavedRef.current = onUnsavedChange;
@@ -2730,7 +2662,7 @@ export function SftpScreen({
           <span style={{ display: "flex", flex: "none" }}>
             <Spin on={counts.running > 0}>{counts.running > 0 ? <RefreshIcon size={12} /> : <DownloadIcon size={12} />}</Spin>
           </span>
-          <span style={{ ...ellipsis, minWidth: 0, color: counts.failed > 0 && pendingTransfers === 0 ? "var(--err)" : undefined }}>{transferSummary}</span>
+          <span style={{ ...oneLine, minWidth: 0, color: counts.failed > 0 && pendingTransfers === 0 ? "var(--err)" : undefined }}>{transferSummary}</span>
           {runningTransfer && (
             <span style={{ position: "absolute", left: 8, right: 8, bottom: 1 }}>
               {runningPct === null ? (
@@ -2744,21 +2676,21 @@ export function SftpScreen({
           )}
         </button>
         <div style={{ flex: 1 }} />
-        <Btn onClick={openUploadMenu} disabled={!!uploadDisabled} title={uploadDisabled ?? `Upload to ${toolbarHost?.name ?? "host"}`} style={toolBtn}>
+        <Btn onClick={openUploadMenu} disabled={!!uploadDisabled} title={uploadDisabled ?? `Upload to ${toolbarHost?.name ?? "host"}`} style={smallBtn}>
           <UploadIcon />
           Upload
         </Btn>
-        <Btn onClick={download} disabled={!!downloadDisabled} title={downloadDisabled ?? (localSide ? `Download into ${panes[localSide].cwd}` : "Download to a folder")} style={toolBtn}>
+        <Btn onClick={download} disabled={!!downloadDisabled} title={downloadDisabled ?? (localSide ? `Download into ${panes[localSide].cwd}` : "Download to a folder")} style={smallBtn}>
           <DownloadIcon />
           Download
         </Btn>
-        <Btn ariaLabel="New folder" onClick={() => createPane?.startCreate("folder")} disabled={!canCreate} title={canCreate ? `New folder in ${createPane?.cwd}` : createTitle} style={iconBtn}>
+        <Btn ariaLabel="New folder" onClick={() => createPane?.startCreate("folder")} disabled={!canCreate} title={canCreate ? `New folder in ${createPane?.cwd}` : createTitle} style={toolBtn}>
           <FolderPlusIcon />
         </Btn>
-        <Btn ariaLabel="New file" onClick={() => createPane?.startCreate("file")} disabled={!canCreate} title={canCreate ? `New file in ${createPane?.cwd}` : createTitle} style={iconBtn}>
+        <Btn ariaLabel="New file" onClick={() => createPane?.startCreate("file")} disabled={!canCreate} title={canCreate ? `New file in ${createPane?.cwd}` : createTitle} style={toolBtn}>
           <FilePlusIcon />
         </Btn>
-        <Btn ariaLabel="Refresh" title="Refresh both panes" disabled={left.phase === "idle" && right.phase === "idle"} onClick={refreshAll} style={iconBtn}>
+        <Btn ariaLabel="Refresh" title="Refresh both panes" disabled={left.phase === "idle" && right.phase === "idle"} onClick={refreshAll} style={toolBtn}>
           <Spin on={anyLoading}>
             <RefreshIcon />
           </Spin>
@@ -2769,13 +2701,13 @@ export function SftpScreen({
             title={toolbarHost ? `Open a terminal on ${toolbarHost.name}` : "Open a host in one of the panes first."}
             disabled={!toolbarHost}
             onClick={() => toolbarHost && onOpenTerminal(toolbarHost)}
-            style={iconBtn}
+            style={toolBtn}
           >
             <TerminalTabIcon />
           </Btn>
         )}
         <label style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 4, fontSize: 12, color: "var(--text-2)" }}>
-          <input type="checkbox" checked={sftpShowHidden} onChange={(e) => setSftpShowHidden(e.target.checked)} style={{ accentColor: "var(--accent)", margin: 0 }} />
+          <input type="checkbox" checked={sftpShowHidden} onChange={(e) => setSftpShowHidden(e.target.checked)} style={{ margin: 0 }} />
           Show hidden files
         </label>
         {transfersOpen && hasTransfers && (
@@ -2788,7 +2720,7 @@ export function SftpScreen({
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10, height: 36, flex: "none", padding: "0 8px 0 12px" }}>
               <h2 style={{ margin: 0, fontSize: 12, fontWeight: 500 }}>Transfers</h2>
-              <span style={{ ...ellipsis, fontSize: 12, color: "var(--text-2)" }}>{transferSummary}</span>
+              <span style={{ ...oneLine, fontSize: 12, color: "var(--text-2)" }}>{transferSummary}</span>
               <div style={{ flex: 1 }} />
               <Btn
                 onClick={() => setTransfers((ts) => ts.filter((t) => t.state === "queued" || t.state === "running"))}
@@ -2832,11 +2764,11 @@ export function SftpScreen({
 
       {drag && (
         <div style={{ position: "fixed", left: drag.x + 14, top: drag.y + 14, zIndex: 120, display: "flex", flexDirection: "column", gap: 2, maxWidth: 320, padding: "6px 10px", borderRadius: 6, background: "var(--bg)", boxShadow: "var(--shadow)", pointerEvents: "none", fontSize: 12 }}>
-          <span style={{ ...ellipsis, fontWeight: 500, display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ ...oneLine, fontWeight: 500, display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ display: "flex", color: "var(--text-2)" }}>{panes[drag.from].isRemote && panes[otherSide(drag.from)].isRemote ? <CopyIcon /> : panes[drag.from].isRemote ? <DownloadIcon /> : <UploadIcon />}</span>
             {drag.label}
           </span>
-          <span style={{ ...ellipsis, color: drag.over ? "var(--text-2)" : "var(--text-3)" }}>{drag.note}</span>
+          <span style={{ ...oneLine, color: drag.over ? "var(--text-2)" : "var(--text-3)" }}>{drag.note}</span>
         </div>
       )}
       {osDrop && !osDrop.side && osDrop.note && (

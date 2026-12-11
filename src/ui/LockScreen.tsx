@@ -4,23 +4,18 @@ import * as api from "../api";
 import { IS_MAC, SANS, errText } from "./mock";
 import { WindowControls } from "./Shell";
 import bird from "../assets/bird.png";
+import { Spinner, dangerBtn, pageBtn } from "./kit";
 
 const shakeAnim = (n: number) => (n ? `${n % 2 ? "kst-shake-a" : "kst-shake-b"} 300ms ease-in-out` : undefined);
 
 const title: CSSProperties = { margin: "0 0 12px", textAlign: "center", fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em" };
 const fieldBox: CSSProperties = { display: "flex", alignItems: "center", height: 44, border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-sunken)", boxSizing: "border-box", transition: "border-color 160ms" };
 const wide: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 44, width: "100%", borderRadius: 8, fontSize: 16, boxSizing: "border-box" };
-const primary: CSSProperties = { ...wide, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
-const secondary: CSSProperties = { ...wide, border: "1px solid var(--line)", background: "transparent", color: "var(--text)" };
-export const dangerBtn: CSSProperties = { border: "1px solid color-mix(in srgb, var(--err) 45%, transparent)", background: "color-mix(in srgb, var(--err) 14%, transparent)", color: "var(--err)", fontWeight: 500 };
-const footLink: CSSProperties = { position: "absolute", left: "50%", bottom: 20, transform: "translateX(-50%)", padding: "4px 8px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text-3)", fontSize: 12, whiteSpace: "nowrap" };
+const primary: CSSProperties = { ...wide, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)" };
+const secondary: CSSProperties = { ...wide, border: "1px solid transparent", background: "var(--btn)", color: "var(--btn-text)", cursor: "pointer", opacity: 1 };
+const footLink: CSSProperties = { opacity: 1, position: "absolute", left: "50%", bottom: 20, transform: "translateX(-50%)", padding: "4px 8px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text-3)", fontSize: 12, whiteSpace: "nowrap" };
 const FORGOT = "Forgot password?";
 const card: CSSProperties = { display: "flex", flexDirection: "column", gap: 16, padding: 24, border: "1px solid var(--line)", borderRadius: 12, background: "var(--bg)", boxShadow: "0 16px 48px rgba(0,0,0,.28)" };
-const smallBtn: CSSProperties = { display: "grid", placeItems: "center", height: 32, padding: "0 16px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontSize: 13, fontWeight: 500, whiteSpace: "nowrap", boxSizing: "border-box" };
-
-function Spinner() {
-  return <span aria-hidden="true" data-keep-motion style={{ width: 16, height: 16, border: "2px solid color-mix(in srgb, currentColor 25%, transparent)", borderTopColor: "currentColor", borderRadius: "50%", boxSizing: "border-box", animation: "kst-spin 0.7s linear infinite" }} />;
-}
 
 function CapsIcon() {
   return (
@@ -44,7 +39,7 @@ function Brand() {
   return (
     <span data-tauri-drag-region style={{ display: "flex", alignItems: "center", gap: 8, flexDirection: IS_MAC ? "row-reverse" : "row" }}>
       <span data-tauri-drag-region aria-hidden="true" style={{ width: 17, height: 18, flex: "none", background: "var(--text-2)", WebkitMask: `url(${bird}) center / contain no-repeat`, mask: `url(${bird}) center / contain no-repeat` }} />
-      <span data-tauri-drag-region style={{ position: "relative", top: -2, fontSize: 13, fontWeight: 500, color: "var(--text-2)" }}>Kestral</span>
+      <span data-tauri-drag-region style={{ position: "relative", top: -2, fontSize: 12, color: "var(--text-2)" }}>{import.meta.env.VITE_APP_NAME || "Kestral"}</span>
     </span>
   );
 }
@@ -125,10 +120,10 @@ function ResetView({ onBack, onDone }: { onBack(): void; onDone(): void | Promis
           style={{ flex: 1, minWidth: 0, height: "100%", padding: "0 13px", border: 0, background: "transparent", color: "var(--text)", fontSize: 16, outline: "none" }}
         />
       </div>
-      <button type="submit" disabled={!r.ready} style={{ ...wide, ...dangerBtn, opacity: r.ready || r.busy ? 1 : 0.5, cursor: r.ready ? "pointer" : "default" }}>
+      <button type="submit" disabled={!r.ready} style={{ ...dangerBtn, ...wide, opacity: r.busy ? 1 : undefined }}>
         {r.busy ? <Spinner /> : "Delete everything"}
       </button>
-      <button type="button" disabled={r.busy} onClick={onBack} style={{ ...secondary, cursor: r.busy ? "default" : "pointer" }}>
+      <button type="button" disabled={r.busy} onClick={onBack} style={secondary}>
         Back
       </button>
       <div role={r.err ? "alert" : undefined} title={r.err || undefined} style={{ position: "absolute", left: 0, right: 0, top: "100%", marginTop: 14, fontSize: 12, lineHeight: "18px", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--err)" }}>
@@ -272,7 +267,7 @@ export function LockScreen({ className, exists, error, onUnlocked }: { className
             {field("pw2", "Repeat password", false)}
           </div>
         )}
-        <button type="submit" disabled={!ready || busy} style={{ ...primary, opacity: ready || busy ? 1 : 0.5, cursor: ready && !busy ? "pointer" : "default" }}>
+        <button type="submit" disabled={!ready || busy} style={{ ...primary, cursor: "pointer", opacity: busy ? 1 : undefined }}>
           {busy ? <Spinner /> : exists ? "Unlock" : "Create vault"}
         </button>
         {note}
@@ -302,7 +297,7 @@ export function BootScreen({ className, error, onRetry }: { className: string; e
           <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Could not reach the Kestral backend</h1>
           <p style={{ margin: 0, fontSize: 12, color: "var(--text-2)", wordBreak: "break-word" }}>{error}</p>
           <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button type="button" onClick={onRetry} style={{ ...smallBtn, cursor: "pointer" }}>
+            <button type="button" onClick={onRetry} style={pageBtn}>
               Retry
             </button>
           </div>

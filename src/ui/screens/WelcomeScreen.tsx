@@ -2,9 +2,9 @@ import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useMemo, u
 import * as api from "../../api";
 import type { AuthMethod, Host, SecretKind, SecretMeta, SshConfigHost } from "../../api";
 import { MONO, errText } from "../mock";
-import { FileIcon, HostsIcon, KeyIcon } from "../icons";
-import { DialogActions, Modal, btnPrimary, btnSecondary, inputStyle, withDisabled } from "./SettingsScreen";
-import { useAlive } from "../kit";
+import { FileIcon, HostsIcon, KeyIcon, TerminalTabIcon } from "../icons";
+import { Modal } from "../overlays/Dialogs";
+import { Actions, field as inputStyle, linkBtn, oneLine, pageBtn, primaryBtn, smallBtn, srOnly, useAlive } from "../kit";
 import { NEW_HOST_EXTRAS, linkProxyJumps } from "../hostImport";
 import { Stable } from "../Stable";
 import { parseTarget, type QuickConnect, type Target } from "../target";
@@ -19,19 +19,10 @@ const card: CSSProperties = { display: "flex", flexDirection: "column", alignIte
 const cardTitle: CSSProperties = { margin: 0, fontSize: 16, fontWeight: 600 };
 const cardText: CSSProperties = { margin: 0, height: 36, fontSize: 12, lineHeight: "18px", color: "var(--text-2)", overflow: "hidden", overflowWrap: "anywhere", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2 };
 const cardFoot: CSSProperties = { display: "flex", height: 28, marginTop: "auto" };
-const cardBtn: CSSProperties = { height: 28, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", boxSizing: "border-box" };
 const code: CSSProperties = { fontFamily: MONO, fontSize: 12 };
-const oneLine: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 const errLine: CSSProperties = { ...oneLine, flex: 1, minWidth: 0, margin: 0, fontSize: 12, color: "var(--err)" };
 const listBox: CSSProperties = { display: "flex", flexDirection: "column", maxHeight: 340, overflow: "auto", border: "1px solid var(--line)", borderRadius: 8 };
-const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, fontSize: 12, cursor: "pointer" };
 
-const TerminalGlyph = () => (
-  <svg width="24" height="24" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="2" y="3" width="12" height="10" rx="1.5" />
-    <path d="m5 7 2 1.5L5 10M8.5 10.5H11" />
-  </svg>
-);
 
 function isMissing(e: unknown) {
   return /not found|no such file|cannot find|os error [23]\b/i.test(errText(e));
@@ -307,25 +298,13 @@ function ConfigImportDialog({ entries, existingNames, secrets, onProgress, onClo
           );
         })}
       </div>
-      <ErrorActions
-        err={err}
-        primary={
-          <button ref={primaryRef} type="button" disabled={!count || busy} onClick={() => void run()} style={withDisabled(btnPrimary, !count || busy)}>
-            <Stable text={busy ? "Importing…" : `Import ${count === 1 ? "1 host" : `${count} hosts`}`} alts={[`Import ${count === 1 ? "1 host" : `${count} hosts`}`, "Importing…"]} />
-          </button>
-        }
-        cancel={<button type="button" disabled={busy} onClick={() => onClose(addedRef.current)} style={withDisabled(btnSecondary, busy)}>{Object.keys(results).length ? "Close" : "Cancel"}</button>}
-      />
+      <Actions left={<p role="alert" title={err || undefined} style={errLine}>{err}</p>}>
+        <button type="button" disabled={busy} onClick={() => onClose(addedRef.current)} style={pageBtn}>{Object.keys(results).length ? "Close" : "Cancel"}</button>
+        <button ref={primaryRef} type="button" disabled={!count || busy} onClick={() => void run()} style={primaryBtn}>
+          <Stable text={busy ? "Importing…" : `Import ${count === 1 ? "1 host" : `${count} hosts`}`} alts={[`Import ${count === 1 ? "1 host" : `${count} hosts`}`, "Importing…"]} />
+        </button>
+      </Actions>
     </Modal>
-  );
-}
-
-function ErrorActions({ err, primary, cancel }: { err: string; primary: ReactNode; cancel: ReactNode }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-      <p role="alert" title={err || undefined} style={errLine}>{err}</p>
-      <DialogActions primary={primary} cancel={cancel} />
-    </div>
   );
 }
 
@@ -423,14 +402,12 @@ function KeyImportDialog({ keys, secrets, onProgress, onClose }: { keys: FoundKe
           );
         })}
       </div>
-      <DialogActions
-        primary={
-          <button ref={primaryRef} type="button" disabled={!count || busy} onClick={() => void run()} style={withDisabled(btnPrimary, !count || busy)}>
-            <Stable text={busy ? "Importing…" : `Import ${count === 1 ? "1 key" : `${count} keys`}`} alts={[`Import ${count === 1 ? "1 key" : `${count} keys`}`, "Importing…"]} />
-          </button>
-        }
-        cancel={<button type="button" disabled={busy} onClick={() => onClose(addedRef.current)} style={withDisabled(btnSecondary, busy)}>{Object.keys(results).length ? "Close" : "Cancel"}</button>}
-      />
+      <Actions>
+        <button type="button" disabled={busy} onClick={() => onClose(addedRef.current)} style={pageBtn}>{Object.keys(results).length ? "Close" : "Cancel"}</button>
+        <button ref={primaryRef} type="button" disabled={!count || busy} onClick={() => void run()} style={primaryBtn}>
+          <Stable text={busy ? "Importing…" : `Import ${count === 1 ? "1 key" : `${count} keys`}`} alts={[`Import ${count === 1 ? "1 key" : `${count} keys`}`, "Importing…"]} />
+        </button>
+      </Actions>
     </Modal>
   );
 }
@@ -488,15 +465,12 @@ function DirKeyDialog({ found, onImport, onClose }: { found: FoundKey; onImport:
             style={inputStyle}
           />
         )}
-        <ErrorActions
-          err={err}
-          primary={
-            <button ref={primaryRef} type="submit" disabled={busy} style={withDisabled(btnPrimary, busy)}>
-              <Stable text={busy ? "Importing…" : "Import and connect"} alts={["Import and connect", "Importing…"]} />
-            </button>
-          }
-          cancel={<button type="button" disabled={busy} onClick={onClose} style={withDisabled(btnSecondary, busy)}>Cancel</button>}
-        />
+        <Actions left={<p role="alert" title={err || undefined} style={errLine}>{err}</p>}>
+          <button type="button" disabled={busy} onClick={onClose} style={pageBtn}>Cancel</button>
+          <button ref={primaryRef} type="submit" disabled={busy} style={primaryBtn}>
+            <Stable text={busy ? "Importing…" : "Import and connect"} alts={["Import and connect", "Importing…"]} />
+          </button>
+        </Actions>
       </form>
     </Modal>
   );
@@ -638,7 +612,7 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
     <main style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", overflow: "auto" }}>
       <div style={{ width: "100%", maxWidth: 780, display: "flex", flexDirection: "column", gap: 22, padding: "52px 28px 32px", boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 12 }}>
-          <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 48, height: 48, borderRadius: 12, background: "var(--bg-raised)", color: "var(--text)" }}><TerminalGlyph /></span>
+          <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 48, height: 48, borderRadius: 12, background: "var(--bg-raised)", color: "var(--text)" }}><TerminalTabIcon size={24} sw={1.25} /></span>
           <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600 }}>Welcome to Kestral</h1>
           <p style={{ margin: 0, fontSize: 14, color: "var(--text-2)" }}>Connect to a server right away, or bring in the hosts and keys you already have.</p>
         </div>
@@ -661,7 +635,7 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
             onChange={(e) => { setTarget(e.target.value); setFormErr(""); }}
             style={{ flex: "1 1 260px", minWidth: 0, height: 36, padding: "0 10px", border: `1px solid ${formErr ? "var(--err)" : "var(--line)"}`, borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontFamily: MONO, fontSize: 12, boxSizing: "border-box" }}
           />
-          <label htmlFor="wl-auth" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>Sign in with</label>
+          <label htmlFor="wl-auth" style={srOnly}>Sign in with</label>
           <Select id="wl-auth" value={identity} onChange={(e) => { setIdentity(e.target.value); setFormErr(""); }} style={{ flex: "none", width: 220, height: 36, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)" }}>
             <option value="password">Password</option>
             {sshDirKey && <option value={SSH_DIR_KEY}>Key from {SSH_DIR_LABEL} ({sshDirKey.name})</option>}
@@ -677,7 +651,7 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
               </optgroup>
             )}
           </Select>
-          <button type="submit" disabled={checking} style={{ height: 36, padding: "0 16px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500, cursor: checking ? "default" : "pointer", opacity: checking ? 0.6 : 1 }}>Connect</button>
+          <button type="submit" disabled={checking} style={{ ...primaryBtn, height: 36, padding: "0 16px" }}>Connect</button>
         </form>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
@@ -685,19 +659,19 @@ export function WelcomeScreen({ onQuickConnect, onNewHost, onImported }: { onQui
             <span style={{ color: "var(--text-2)", display: "flex" }}><FileIcon size={18} /></span>
             <h2 style={cardTitle}>Import SSH config</h2>
             <p title={cfg.kind === "error" ? cfg.message : undefined} style={cfgNote ? { ...cardText, color: "var(--ok)" } : cardText}>{cfgText}</p>
-            <div style={cardFoot}>{cfgCount > 0 && <button type="button" onClick={() => setDialog("config")} style={cardBtn}>Review and import</button>}</div>
+            <div style={cardFoot}>{cfgCount > 0 && <button type="button" onClick={() => setDialog("config")} style={smallBtn}>Review and import</button>}</div>
           </article>
           <article style={card}>
             <span style={{ color: "var(--text-2)", display: "flex" }}><KeyIcon size={18} /></span>
             <h2 style={cardTitle}>Import keys</h2>
             <p title={keys.kind === "error" ? keys.message : undefined} style={keysNote ? { ...cardText, color: "var(--ok)" } : cardText}>{keysText}</p>
-            <div style={cardFoot}>{keyCount > 0 && <button type="button" onClick={() => setDialog("keys")} style={cardBtn}>Choose keys</button>}</div>
+            <div style={cardFoot}>{keyCount > 0 && <button type="button" onClick={() => setDialog("keys")} style={smallBtn}>Choose keys</button>}</div>
           </article>
           <article style={card}>
             <span style={{ color: "var(--text-2)", display: "flex" }}><HostsIcon size={18} /></span>
             <h2 style={cardTitle}>Add a host</h2>
             <p style={cardText}>Enter address, user and key by hand.</p>
-            <div style={cardFoot}><button type="button" onClick={onNewHost} style={cardBtn}>New host</button></div>
+            <div style={cardFoot}><button type="button" onClick={onNewHost} style={smallBtn}>New host</button></div>
           </article>
         </div>
 

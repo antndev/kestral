@@ -1,19 +1,29 @@
-import { Children, Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Children, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
-import { PlusIcon, SearchIcon } from "./icons";
-import { IS_MAC } from "./mock";
+import { CloseIcon, PlusIcon, SearchIcon } from "./icons";
+import { IS_MAC, statusColor } from "./mock";
+import type { Status } from "./mock";
 
+export const keyboardFocus = (el: Element) => el.matches(":focus-visible") && !document.documentElement.hasAttribute("data-mouse");
 export const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 export const oneLine: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 export const errLine: CSSProperties = { margin: 0, fontSize: 12, color: "var(--err)", overflowWrap: "anywhere" };
-export const pageBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-export const primaryBtn: CSSProperties = { ...pageBtn, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", fontWeight: 500 };
-export const smallBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 28, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
+export const pageBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
+export const primaryBtn: CSSProperties = { ...pageBtn, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
+export const dangerBtn: CSSProperties = { ...pageBtn, color: "var(--err)" };
+export const rowBtn: CSSProperties = { ...pageBtn, width: 144, justifyContent: "center" };
+export const smallBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 28, padding: "0 10px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
+export const smallPrimaryBtn: CSSProperties = { ...smallBtn, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
+export const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
+export const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, fontSize: 12, cursor: "pointer" };
+export const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
+export const fieldLabel: CSSProperties = { display: "block", marginBottom: 6, fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
 export const sectionLabel: CSSProperties = { margin: "0 0 8px", fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
 export const tabular: CSSProperties = { fontVariantNumeric: "tabular-nums" };
-const blockHead: CSSProperties = { margin: "0 0 10px", paddingBottom: 8, borderBottom: "1px solid var(--line)", fontSize: 13, fontWeight: 500, color: "var(--text)" };
+const infoRow: CSSProperties = { display: "flex", alignItems: "center", gap: 16, minHeight: 40, padding: "6px 14px", boxSizing: "border-box" };
+export const nameLink: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--text)", font: "inherit", textDecoration: "underline", textDecorationColor: "var(--text-3)", textUnderlineOffset: 3, cursor: "pointer" };
+export const group: CSSProperties = { border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-group)", overflow: "hidden" };
 export const muted: CSSProperties = { color: "var(--text-3)" };
-export const chip: CSSProperties = { display: "inline-flex", alignItems: "center", maxWidth: 200, height: 24, padding: "0 10px", borderRadius: 12, background: "var(--bg-raised)", color: "var(--text)", fontSize: 12, boxSizing: "border-box", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 export const th: CSSProperties = { height: 32, padding: "0 12px", fontWeight: 500, textAlign: "left", color: "var(--text-2)", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" };
 export const td: CSSProperties = { height: 40, padding: "0 12px", borderBottom: "1px solid var(--line-soft)" };
 
@@ -44,6 +54,29 @@ export function useNotice<N extends { tone: "ok" | "err" } = NonNullable<Notice>
   return [notice, show];
 }
 
+export function StatusText({ notice, style }: { notice: Notice; style?: CSSProperties }) {
+  const last = useRef<Notice>(null);
+  if (notice) last.current = notice;
+  const n = notice ?? last.current;
+  return (
+    <span role="status" aria-hidden={notice ? undefined : true} title={n?.text} style={{ ...oneLine, fontSize: 12, color: n?.tone === "err" ? "var(--err)" : "var(--text-2)", opacity: notice ? 1 : 0, transition: "opacity 160ms ease-out", ...style }}>
+      {n?.text}
+    </span>
+  );
+}
+
+export function Spinner({ size = 16 }: { size?: number }) {
+  const w = size > 16 ? 2.5 : 2;
+  const r = (size - w) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg aria-hidden="true" data-keep-motion width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: "none", animation: "kst-spin 0.8s linear infinite" }}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={w} style={{ stroke: "color-mix(in srgb, currentColor 25%, transparent)" }} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeDasharray={`${c * 0.3} ${c}`} />
+    </svg>
+  );
+}
+
 let leaveFn: (() => Promise<boolean>) | null = null;
 let leaving: Promise<boolean> | null = null;
 
@@ -72,10 +105,45 @@ export function whenLeft(then: () => void, always = false) {
 }
 
 export const pageNav: CSSProperties = { flex: "0 0 280px", display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" };
-export const pageBody: CSSProperties = { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "24px 28px 28px", overflow: "auto", boxSizing: "border-box" };
+export const pageBody: CSSProperties = { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "24px 28px 28px", overflow: "auto", scrollbarGutter: "stable", boxSizing: "border-box" };
 export const pageColumn: CSSProperties = { width: "100%", maxWidth: 760, margin: "0 auto" };
 export const pageTitle: CSSProperties = { margin: "0 0 8px", fontSize: 16, fontWeight: 600 };
+export const row: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, padding: "12px 14px" };
+export const blockRow: CSSProperties = { display: "grid", gap: 10, padding: "12px 14px" };
+export const rowHead: CSSProperties = { flex: "1 1 220px", minWidth: 0 };
+export const sub: CSSProperties = { margin: "2px 0 0", fontSize: 12, color: "var(--text-2)" };
 export const navItem = (active: boolean, dim = false): CSSProperties => ({ height: 32, flex: "none", padding: "0 10px", border: 0, borderRadius: 6, background: active ? "var(--sel)" : undefined, color: dim ? "var(--text-3)" : "var(--text)", textAlign: "left", cursor: "pointer" });
+
+export function Toggle(p: { on: boolean; onChange(v: boolean): void; label?: string; labelledBy?: string; describedBy?: string; disabled?: boolean; title?: string }) {
+  const settled = useRef(false);
+  useEffect(() => {
+    if (!p.disabled) settled.current = true;
+  }, [p.disabled]);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={p.on}
+      aria-label={p.label}
+      aria-labelledby={p.labelledBy}
+      aria-describedby={p.describedBy}
+      disabled={p.disabled}
+      title={p.title}
+      onClick={() => p.onChange(!p.on)}
+      style={{ position: "relative", display: "block", flex: "none", width: 30, height: 18, padding: 0, border: 0, borderRadius: 9, background: p.on ? "var(--accent)" : "var(--light-ring)", cursor: "pointer", transition: settled.current ? "background-color 120ms" : "none" }}
+    >
+      <span aria-hidden="true" style={{ position: "absolute", top: 2, left: p.on ? 14 : 2, width: 14, height: 14, borderRadius: "50%", background: "#FFFFFF", transition: settled.current ? "left 120ms ease-out" : "none" }} />
+    </button>
+  );
+}
+
+export function UpdateDot({ corner }: { corner?: boolean }) {
+  return (
+    <span title="Update available" style={{ position: corner ? "absolute" : "relative", top: corner ? 4 : undefined, right: corner ? 4 : undefined, width: 6, height: 6, flex: "none", borderRadius: "50%", background: "var(--accent)" }}>
+      <span style={srOnly}>Update available</span>
+    </span>
+  );
+}
 
 export function ScreenHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
@@ -101,13 +169,13 @@ export function ListHead({ filter, add }: { filter: ReactNode; add?: ReactNode }
 
 export function AddButton({ label, onClick, disabled }: { label: string; onClick(e: ReactMouseEvent<HTMLButtonElement>): void; disabled?: boolean }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} style={{ ...primaryBtn, flex: "none", width: 32, height: 32, padding: 0, justifyContent: "center", opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" }}>
-      <PlusIcon size={14} sw={1.75} />
+    <button type="button" data-icon-btn aria-label={label} title={label} onClick={onClick} disabled={disabled} style={{ ...iconBtn, width: 32, height: 32 }}>
+      <PlusIcon size={16} sw={1.25} />
     </button>
   );
 }
 
-export function SplitView({ list, children, detailLabel }: { list: ReactNode; children: ReactNode; detailLabel: string }) {
+export function SplitView({ list, children, detailLabel, top }: { list: ReactNode; children: ReactNode; detailLabel: string; top?: ReactNode }) {
   const detail = useRef<HTMLElement>(null);
   useEffect(() => {
     const inside = (t: EventTarget | null) => t instanceof Node && !!detail.current?.contains(t);
@@ -129,9 +197,12 @@ export function SplitView({ list, children, detailLabel }: { list: ReactNode; ch
   return (
     <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
       <div style={{ flex: "0 0 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8, padding: "12px 10px", borderRight: "1px solid var(--line)", boxSizing: "border-box", overflow: "auto" }}>{list}</div>
-      <section ref={detail} aria-label={detailLabel} style={{ flex: 1, minWidth: 0, padding: "24px 28px", overflow: "auto", boxSizing: "border-box" }}>
-        <div style={{ width: "100%", maxWidth: 760, display: "flex", flexDirection: "column", gap: 22 }}>{children}</div>
-      </section>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        {top && <div style={{ display: "flex", flex: "none", padding: "12px 28px 0" }}>{top}</div>}
+        <section ref={detail} aria-label={detailLabel} style={{ flex: 1, minHeight: 0, padding: "24px 28px", overflow: "auto", scrollbarGutter: "stable", boxSizing: "border-box" }}>
+          <div style={{ width: "100%", maxWidth: 760, display: "flex", flexDirection: "column", gap: 20 }}>{children}</div>
+        </section>
+      </div>
     </div>
   );
 }
@@ -157,6 +228,23 @@ export function ListFilter({ value, onChange, placeholder, onKeyDown, inputRef }
         placeholder={placeholder}
         style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", color: "var(--text)" }}
       />
+      {value && (
+        <button
+          type="button"
+          data-icon-btn
+          tabIndex={-1}
+          aria-label="Clear search"
+          title="Clear"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            onChange("");
+            e.currentTarget.parentElement?.querySelector("input")?.focus();
+          }}
+          style={{ ...iconBtn, width: 20, height: 20, marginRight: -4 }}
+        >
+          <CloseIcon />
+        </button>
+      )}
     </label>
   );
 }
@@ -173,7 +261,9 @@ export function ListItem({
   onKeyDown,
   onMenu,
   buttonRef,
+  badge,
 }: {
+  badge?: ReactNode;
   icon: ReactNode;
   iconColor?: string;
   title: ReactNode;
@@ -210,6 +300,7 @@ export function ListItem({
           <span style={{ ...oneLine, fontWeight: 500 }}>{title}</span>
           {sub !== undefined && <span style={{ ...oneLine, fontSize: 12, color: "var(--text-2)" }}>{sub}</span>}
         </span>
+        {badge && <span style={{ display: "flex", flex: "none", marginLeft: "auto", paddingRight: 4 }}>{badge}</span>}
       </button>
       {trailing && <span style={{ position: "absolute", right: 8, display: "flex", alignItems: "center" }}>{trailing}</span>}
     </li>
@@ -218,7 +309,7 @@ export function ListItem({
 
 export function List({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <ul data-stagger aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+    <ul aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 }}>
       {children}
     </ul>
   );
@@ -228,51 +319,62 @@ export type Fact = [string, ReactNode];
 
 export function Facts({ rows }: { rows: Fact[] }) {
   return (
-    <dl style={{ display: "grid", gridTemplateColumns: "96px minmax(0, 1fr)", alignItems: "baseline", columnGap: 12, rowGap: 8, margin: 0 }}>
+    <dl data-rows style={{ ...group, margin: 0 }}>
       {rows.map(([label, value], i) => (
-        <Fragment key={i}>
-          <dt title={label} style={{ ...oneLine, color: "var(--text-2)" }}>{label}</dt>
-          <dd title={typeof value === "string" ? value : undefined} style={{ ...oneLine, margin: 0 }}>{value}</dd>
-        </Fragment>
+        <div key={i} style={infoRow}>
+          <dt style={{ flex: "none" }}>{label}</dt>
+          <dd title={typeof value === "string" ? value : undefined} style={{ ...oneLine, overflow: "clip", overflowClipMargin: 4, flex: 1, margin: 0, textAlign: "right", color: "var(--text-2)" }}>{value}</dd>
+        </div>
       ))}
     </dl>
   );
 }
 
-export function Block({ title, children }: { title: string; children: ReactNode }) {
+export function Block({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
   return (
-    <div style={{ minWidth: 0 }}>
-      <h3 style={blockHead}>{title}</h3>
+    <section style={{ ...group, display: "flex", flexDirection: "column", gap: 8, padding: "6px 14px 12px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 28 }}>
+        <h3 style={{ flex: 1, margin: 0, fontSize: 13, fontWeight: 400 }}>{title}</h3>
+        {action}
+      </div>
       {children}
+    </section>
+  );
+}
+
+export function StatusDot({ status }: { status: Status }) {
+  if (status === "idle") return null;
+  return <span aria-hidden="true" data-anim={status === "warn" ? "pulse" : undefined} data-keep-motion={status === "warn" || undefined} style={{ display: "block", flex: "none", width: 8, height: 8, borderRadius: "50%", background: statusColor(status) }} />;
+}
+
+
+export function DetailHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+      <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600, lineHeight: "28px", overflowWrap: "anywhere" }}>{title}</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, height: 20, margin: "2px 0 0", color: "var(--text-2)" }}>{sub}</div>
+      </div>
+      {actions && <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>{actions}</div>}
     </div>
   );
 }
 
-export function Blocks({ children }: { children: ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 22 }}>{children}</div>;
-}
-
-export function DetailHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+export function Actions({ left, style, children }: { left?: ReactNode; style?: CSSProperties; children: ReactNode }) {
+  const buttons = Children.toArray(children);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ minWidth: 0 }}>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>{title}</h2>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, height: 20, margin: "4px 0 0", color: "var(--text-2)" }}>{sub}</div>
-      </div>
-      {actions && <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>{actions}</div>}
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8, ...style }}>
+      {left && <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8 }}>{left}</div>}
+      {IS_MAC ? buttons : buttons.reverse()}
     </div>
   );
 }
 
 export function EditFooter({ left, status, children }: { left?: ReactNode; status?: ReactNode; children: ReactNode }) {
-  const buttons = Children.toArray(children);
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
-      {left}
-      <div style={{ flex: 1 }} />
-      {status}
-      {IS_MAC ? buttons : buttons.reverse()}
-    </div>
+    <Actions style={{ paddingTop: 16, borderTop: "1px solid var(--line)" }} left={<>{left}<div style={{ flex: 1 }} />{status}</>}>
+      {children}
+    </Actions>
   );
 }
 

@@ -2,12 +2,12 @@ import { MouseEvent as ReactMouseEvent, useCallback, useEffect, useId, useLayout
 import { writeText as clipWriteText } from "@tauri-apps/plugin-clipboard-manager";
 import { identityList, type Host, type Identity, type NewHost, type PortForward } from "../../api";
 import { HostEditor } from "../overlays/HostEditor";
-import { Status, statusColor } from "../mock";
+import type { Status } from "../mock";
 import { CheckIcon, HostsIcon, PlusIcon, WarningIcon } from "../icons";
 import { ItemMenu, MoreButton, useMenu, type MenuEntry, type MenuState } from "../Menu";
 import { STATUS_WORD, type DragHost } from "../Shell";
 import { parseTarget, type QuickConnect, type Target } from "../target";
-import { AddButton, Block, Blocks, DetailHead, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, chip, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, whenLeft, type Fact } from "../kit";
+import { AddButton, DetailHead, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, StatusDot, arrowNav, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, whenLeft, type Fact } from "../kit";
 
 export type { QuickConnect } from "../target";
 
@@ -49,11 +49,11 @@ function forwardLabel(f: PortForward): string {
   const local = isLoopbackBind(f.local_host) ? String(f.local_port) : withPort(f.local_host.trim(), f.local_port);
   if (kind === "dynamic") return `SOCKS ${local}`;
   if (kind === "remote") {
-    const listen = isLoopbackBind(f.remote_host) ? `remote:${f.remote_port}` : withPort(f.remote_host.trim(), f.remote_port);
+    const listen = isLoopbackBind(f.remote_host) ? String(f.remote_port) : withPort(f.remote_host.trim(), f.remote_port);
     const dest = f.local_host.trim();
-    return `R ${listen} → ${withPort(isLoopbackBind(dest) || dest === "0.0.0.0" || dest === "::" ? "localhost" : dest, f.local_port)}`;
+    return `Remote ${listen} → ${withPort(isLoopbackBind(dest) || dest === "0.0.0.0" || dest === "::" ? "localhost" : dest, f.local_port)}`;
   }
-  return `L ${local} → ${withPort(f.remote_host, f.remote_port)}`;
+  return `${local} → ${withPort(f.remote_host, f.remote_port)}`;
 }
 
 function Live({ host, status, note }: { host: Host; status: Status; note: Note | null }) {
@@ -66,12 +66,12 @@ interface Note {
   err: boolean;
 }
 
-function authFacts(h: Host, identity: Identity | undefined, identities: Identity[] | null): Fact[] {
+function authFact(h: Host, identity: Identity | undefined, identities: Identity[] | null): Fact {
   const a = h.auth;
-  if (a.kind === "agent") return [["Method", "SSH agent"]];
-  if (a.kind === "key") return [["Method", "Key"], ["Key", a.secret_id]];
-  if (a.kind === "password") return [["Method", "Password"], ["Password", a.secret_id]];
-  return [["Method", "Identity"], ["Identity", identity ? identity.name : identities ? <span style={muted}>Missing</span> : ""]];
+  if (a.kind === "agent") return ["Sign in", "SSH agent"];
+  if (a.kind === "key") return ["Key", a.secret_id];
+  if (a.kind === "password") return ["Password", a.secret_id];
+  return ["Identity", identity ? identity.name : identities ? <span style={muted}>Missing</span> : ""];
 }
 
 interface DetailProps {
@@ -80,7 +80,6 @@ interface DetailProps {
   via?: string;
   identity: Identity | undefined;
   identities: Identity[] | null;
-  status: Status;
   note: Note | null;
   menu: MenuState<string>;
   onConnect(): void;
@@ -89,23 +88,13 @@ interface DetailProps {
   onConfirmAi(): void;
 }
 
-function HostDetail({ host, user, via, identity, identities, status, note, menu, onConnect, onSftp, onEdit, onConfirmAi }: DetailProps) {
+function HostDetail({ host, user, via, identity, identities, note, menu, onConnect, onSftp, onEdit, onConfirmAi }: DetailProps) {
   const addr = hostAddress({ ...host, username: user });
   return (
     <>
       <DetailHead
         title={host.name}
-        sub={
-          <>
-            <span title={via ? `${addr} via ${via}` : addr} style={{ ...oneLine, ...tabular }}>{addr}</span>
-            {status !== "idle" && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "none", fontSize: 12, color: statusColor(status) }}>
-                <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />
-                {STATUS_LABEL[status]}
-              </span>
-            )}
-          </>
-        }
+        sub={<span title={via ? `${addr} via ${via}` : addr} style={{ ...oneLine, ...tabular }}>{addr}</span>}
         actions={
           <>
             <button type="button" aria-label={`Connect to ${host.name}`} onClick={onConnect} style={primaryBtn}>Connect</button>
@@ -128,41 +117,23 @@ function HostDetail({ host, user, via, identity, identities, status, note, menu,
         }
       />
 
-      <Blocks>
-        <Block title="Connection">
-          <Facts
-            rows={[
-              ["Address", <span title={host.hostname} style={tabular}>{host.hostname}</span>],
-              ["Port", String(host.port)],
-              ["User", user || <span style={muted}>None</span>],
-              ["Jump host", via ?? <span style={muted}>None</span>],
-            ]}
-          />
-        </Block>
-        <Block title="Authentication">
-          <Facts rows={authFacts(host, identity, identities)} />
-        </Block>
-      </Blocks>
-
-      <Block title="Tags">
-        {host.tags.length > 0 ? (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {host.tags.map((t, i) => (
-              <span key={i} title={t} style={chip}>{t}</span>
-            ))}
-          </div>
-        ) : (
-          <p style={{ ...muted, margin: 0 }}>No tags</p>
-        )}
-      </Block>
-
-      <Block title="Port forwards">
-        {host.forwards.length > 0 ? (
-          <Facts rows={host.forwards.map((f): Fact => [(f.name ?? "").trim() || KIND_LABEL[f.kind ?? "local"], <span title={forwardLabel(f)} style={tabular}>{forwardLabel(f)}</span>])} />
-        ) : (
-          <p style={{ ...muted, margin: 0 }}>No port forwards</p>
-        )}
-      </Block>
+      <Facts
+        rows={[
+          ["Address", <span title={host.hostname} style={tabular}>{host.hostname}</span>],
+          ["Port", <span style={tabular}>{host.port}</span>],
+          ["User", user || <span style={muted}>None</span>],
+          ...(via ? [["Jump host", via] as Fact] : []),
+          authFact(host, identity, identities),
+        ]}
+      />
+      {(host.tags.length > 0 || host.forwards.length > 0) && (
+        <Facts
+          rows={[
+            ...(host.tags.length > 0 ? [["Tags", host.tags.join(", ")] as Fact] : []),
+            ...host.forwards.map((f): Fact => [(f.name ?? "").trim() || KIND_LABEL[f.kind ?? "local"], <span style={tabular}>{forwardLabel(f)}</span>]),
+          ]}
+        />
+      )}
     </>
   );
 }
@@ -390,8 +361,8 @@ export function HostsScreen(p: {
                             if (el) itemRefs.current.set(h.id, el);
                             else itemRefs.current.delete(h.id);
                           }}
-                          icon={status === "err" ? <WarningIcon /> : <HostsIcon />}
-                          iconColor={status === "idle" ? undefined : statusColor(status)}
+                          icon={<HostsIcon />}
+                          badge={<StatusDot status={status} />}
                           title={
                             <>
                               {h.name}
@@ -399,7 +370,7 @@ export function HostsScreen(p: {
                             </>
                           }
                           sub={`${hostAddress({ ...h, username: userOf(h) })}${via ? ` via ${via}` : ""}`}
-                          selected={h.id === current?.id}
+                          selected={h.id === current?.id && !(p.editor && !p.editor.host)}
                           onSelect={() => select(h.id)}
                           onOpen={() => p.onConnect(h)}
                           onKeyDown={(e) => arrowNav(filtered, i, e, select, focusItem)}
@@ -434,7 +405,6 @@ export function HostsScreen(p: {
               via={viaOf(current)}
               identity={identityOf(current)}
               identities={identities}
-              status={statuses[current.id] ?? "idle"}
               note={notes[current.id] ?? null}
               menu={menu}
               onConnect={() => p.onConnect(current)}

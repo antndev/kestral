@@ -1,5 +1,5 @@
 // Inline-SVG icons from the design handoff. 16x16 box, 1.5 stroke, round caps,
-// currentColor. Button icons render at 14px, close icons at 12px (pass size).
+// currentColor. Button icons render at 14px, close icons at 16px with a 1.25 stroke.
 
 type Props = { size?: number; sw?: number };
 
@@ -54,6 +54,12 @@ export const ShieldIcon = (p: Props) => (
     <path d="M8 1.75 3 3.75v4c0 3 2.2 5.1 5 6.25 2.8-1.15 5-3.25 5-6.25v-4z" />
   </Icon>
 );
+export const UserIcon = (p: Props) => (
+  <Icon {...p}>
+    <circle cx="8" cy="5.25" r="2.75" />
+    <path d="M2.75 14c0-2.9 2.35-4.75 5.25-4.75s5.25 1.85 5.25 4.75" />
+  </Icon>
+);
 export const SearchIcon = ({ size = 16 }: Props) => (
   <Icon size={size} join={false}>
     <circle cx="7" cy="7" r="4.5" />
@@ -89,7 +95,7 @@ export const DotsIcon = ({ size = 14 }: Props) => (
     <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
   </Icon>
 );
-export const CloseIcon = ({ size = 12, sw }: Props) => (
+export const CloseIcon = ({ size = 16, sw = 1.25 }: Props) => (
   <Icon size={size} sw={sw} join={false}>
     <path d="m4 4 8 8M12 4l-8 8" />
   </Icon>
@@ -150,11 +156,6 @@ export const TrashIcon = ({ size = 14 }: Props) => (
     <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.7 9h6.6l.7-9" />
   </Icon>
 );
-export const PlayIcon = ({ size = 12 }: Props) => (
-  <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M5 3.5v9l7.5-4.5z" />
-  </svg>
-);
 export const WarningIcon = ({ size = 16 }: Props) => (
   <Icon size={size}>
     <path d="M8 2 14.5 13.5h-13z" />
@@ -178,8 +179,8 @@ export const LogsIcon = (p: Props) => (
     <path d="M6 7h4M6 9.5h4M6 12h2.5" />
   </Icon>
 );
-export const TerminalTabIcon = ({ size = 14 }: Props) => (
-  <Icon size={size}>
+export const TerminalTabIcon = ({ size = 14, sw }: Props) => (
+  <Icon size={size} sw={sw}>
     <rect x="2" y="3" width="12" height="10" rx="1.5" />
     <path d="m4.5 6.5 2 1.5-2 1.5M8 9.5h3" />
   </Icon>
@@ -187,5 +188,28 @@ export const TerminalTabIcon = ({ size = 14 }: Props) => (
 export const CollapseIcon = ({ size = 12 }: Props) => (
   <Icon size={size}>
     <path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5" />
+  </Icon>
+);
+export const ArrowIcon = ({ size = 16 }: Props) => (
+  <Icon size={size}>
+    <path d="M2.5 8h11M10 4.5 13.5 8 10 11.5" />
+  </Icon>
+);
+export const FilePlusIcon = ({ size = 14 }: Props) => (
+  <Icon size={size}>
+    <path d="M4 1.75h5l3 3v9.5H4z" />
+    <path d="M9 1.75v3h3M8 7.5v4M6 9.5h4" />
+  </Icon>
+);
+export const LinkIcon = ({ size = 14 }: Props) => (
+  <Icon size={size}>
+    <path d="M6.75 9.25a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7l-.9.9" />
+    <path d="M9.25 6.75a2.6 2.6 0 0 0-3.7 0l-2.1 2.1a2.6 2.6 0 0 0 3.7 3.7l.9-.9" />
+  </Icon>
+);
+export const ParentIcon = ({ size = 14 }: Props) => (
+  <Icon size={size}>
+    <path d="M3.5 6.5 7 3l3.5 3.5" />
+    <path d="M7 3v6.5a3 3 0 0 0 3 3h2.5" />
   </Icon>
 );

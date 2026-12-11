@@ -23,7 +23,10 @@ pub async fn connect() -> Result<(&'static str, Agent)> {
             return Ok(("openssh", AgentClient::connect(c.into_inner())));
         }
         if let Ok(c) = AgentClient::connect_pageant().await {
-            return Ok(("pageant", AgentClient::connect(c.into_inner())));
+            let mut agent = AgentClient::connect(c.into_inner());
+            if agent.request_identities().await.is_ok() {
+                return Ok(("pageant", agent));
+            }
         }
         Err(AppError::Ssh(
             "No SSH agent is running. Start the OpenSSH Authentication Agent service or Pageant, then try again.".into(),

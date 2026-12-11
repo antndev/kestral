@@ -3,6 +3,26 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.51 - 2026-12-11
+
+### Changed
+- Buttons are calm tonal fills without borders, the primary one slightly stronger.
+- Details of hosts, keys, snippets, forwards and known hosts show their facts in grouped boxes like Settings.
+- Status is one round dot everywhere, red when a connection failed, instead of a warning sign or a red cross.
+- An available update shows as a small dot on Settings and About instead of a badge in the title bar. A withdrawn release clears it.
+- The keychain list sits exactly like every other list. Keys, Passwords and Identities switch without anything jumping, and the Agent tab is gone; the host editor shows the agent and its keys.
+- Closing the window keeps Kestral in the tray by default, without asking first. Turn it off in Settings.
+- Screens and lists appear instantly instead of rising from below.
+- Every icon, cross, plus and spinner comes from one set, so the tab strip matches the rest of the app.
+- The lock screen uses one calm weight for everything but the title.
+
+### Fixed
+- Opening a tab no longer lets the other tabs drop in from above.
+- An SFTP tab shows the name and state of the server it actually shows.
+- Search fields have a quiet clear button instead of the bright default one.
+- No focus ring after creating a folder or clicking a list.
+- Pageant that is installed but not running is reported as such.
+
 ## 0.2.50 - 2026-12-11
 
 ### Changed

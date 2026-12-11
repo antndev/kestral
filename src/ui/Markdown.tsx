@@ -100,10 +100,10 @@ function parse(src: string): Block[] {
   return blocks;
 }
 
-const codeStyle: CSSProperties = { padding: "1px 4px", borderRadius: 4, background: "var(--bg-raised)", color: "var(--text)", fontFamily: MONO, fontSize: "0.92em" };
-const strongStyle: CSSProperties = { fontWeight: 500, color: "var(--text)" };
-const majorHead: CSSProperties = { fontSize: "1.05em", fontWeight: 500, color: "var(--text)" };
-const minorHead: CSSProperties = { fontSize: "0.92em", fontWeight: 500, color: "var(--text-3)" };
+const codeStyle: CSSProperties = { padding: "1px 4px", borderRadius: 4, background: "var(--bg-raised)", color: "var(--text)", fontFamily: MONO, fontSize: 11 };
+const strongStyle: CSSProperties = { color: "var(--text)" };
+const majorHead: CSSProperties = { fontSize: 13, fontWeight: 500, color: "var(--text)" };
+const minorHead: CSSProperties = { fontSize: 11, fontWeight: 500, color: "var(--text-3)" };
 
 function Link({ href, children }: { href: string; children: ReactNode }) {
   if (!/^(https?:|mailto:)/i.test(href)) return <>{children}</>;
@@ -165,7 +165,7 @@ export function Markdown({ text }: { text: string }) {
           if (b.kind === "quote") return <blockquote key={k} style={{ margin: `${top}px 0 0`, paddingLeft: 10, borderLeft: "2px solid var(--line)" }}>{inline(b.text, k)}</blockquote>;
           if (b.kind === "code")
             return (
-              <pre key={k} style={{ margin: `${top}px 0 0`, padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontFamily: MONO, fontSize: "0.92em", lineHeight: 1.45, whiteSpace: "pre", overflow: "auto" }}>
+              <pre key={k} style={{ margin: `${top}px 0 0`, padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg)", color: "var(--text)", fontFamily: MONO, fontSize: 11, lineHeight: 1.45, whiteSpace: "pre", overflow: "auto" }}>
                 <code>{b.text}</code>
               </pre>
             );

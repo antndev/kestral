@@ -1,15 +1,17 @@
 import React, { CSSProperties, ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { IS_MAC, KEYS, SANS, SectionId, Status, statusColor } from "./mock";
+import { IS_MAC, KEYS, SANS, SectionId, Status } from "./mock";
 import { Menu, type MenuAnchor, type MenuEntry } from "./Menu";
 import { dnd } from "./panes";
 import { windowAction } from "./win";
-import { srOnly } from "./kit";
+import { StatusDot, UpdateDot, srOnly } from "./kit";
 import {
+  CloseIcon,
   CpuIcon,
   ForwardIcon,
   HostsIcon,
   KeyIcon,
   LockIcon,
+  PlusIcon,
   LogsIcon,
   SearchIcon,
   SettingsIcon,
@@ -163,14 +165,6 @@ export function WindowControls() {
   );
 }
 
-function Cross({ turned }: { turned?: boolean }) {
-  return (
-    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth={turned ? 1.25 : 1.5} strokeLinecap="round" aria-hidden="true" style={{ display: "block", transform: turned ? "rotate(45deg)" : undefined }}>
-      <path d="M6.5 2.5v8M2.5 6.5h8" />
-    </svg>
-  );
-}
-
 function NewTabButton({ onClick, tabSized }: { onClick: () => void; tabSized?: boolean }) {
   return (
     <button
@@ -181,7 +175,7 @@ function NewTabButton({ onClick, tabSized }: { onClick: () => void; tabSized?: b
       onClick={onClick}
       style={{ ...iconBtn(28), width: tabSized ? 22 : 28, height: tabSized ? 22 : 28, borderRadius: 6, background: undefined, flex: "none", color: "var(--text-2)" }}
     >
-      <Cross />
+      <PlusIcon size={16} sw={1.25} />
     </button>
   );
 }
@@ -193,8 +187,6 @@ function TabLabel({ text }: { text: string }) {
 function TitleBar({
   tabs,
   activeTab,
-  updateReady,
-  onUpdate,
   onLock,
   onSelectTab,
   onCloseTab,
@@ -207,8 +199,6 @@ function TitleBar({
   sidebarOpen: boolean;
   tabs: Tab[];
   activeTab: string;
-  updateReady: boolean;
-  onUpdate: () => void;
   onLock: () => void;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
@@ -320,13 +310,18 @@ function TitleBar({
     [],
   );
   useEffect(() => {
-    stripRef.current?.querySelector<HTMLElement>(`[data-tab-id="${activeTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const strip = stripRef.current;
+    const tab = strip?.querySelector(`[data-tab-id="${activeTab}"]`)?.getBoundingClientRect();
+    if (!strip || !tab) return;
+    const band = strip.getBoundingClientRect();
+    if (tab.left < band.left) strip.scrollLeft -= band.left - tab.left;
+    else if (tab.right > band.right) strip.scrollLeft += tab.right - band.right;
   }, [activeTab, tabs.length]);
   const { payload, hint } = useSyncExternalStore(dnd.subscribe, dnd.get);
   const inset = useMacInset();
 
   return (
-    <header data-tauri-drag-region data-tab-strip style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, height: STRIP, paddingLeft: sidebarOpen ? 0 : inset + 36, background: "var(--bg-chrome)", boxSizing: "border-box", transition: slide("padding-left") }}>
+    <header data-tauri-drag-region style={{ position: "relative", display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, height: STRIP, paddingLeft: sidebarOpen ? 0 : inset + 36, background: "var(--bg-chrome)", boxSizing: "border-box", transition: slide("padding-left") }}>
       <span aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 1, background: "var(--line)", pointerEvents: "none" }} />
       <nav
         ref={stripRef}
@@ -341,7 +336,7 @@ function TitleBar({
           const active = activeTab === t.id;
           const hovered = hoverTab === t.id;
           const next = tabs[i + 1];
-          const divider = !active && !!next && next.id !== activeTab && !hovered && hoverTab !== next.id;
+          const divider = !!next && !active && next.id !== activeTab && !hovered && hoverTab !== next.id;
           const here = hint?.kind === "tab" && hint.tabId === t.id ? hint : null;
           const into = here?.mode === "into";
           const dragged = payload?.kind === "tab" && payload.tabId === t.id;
@@ -405,17 +400,17 @@ function TitleBar({
                 borderColor: active && !into ? "var(--line)" : "transparent",
                 borderRadius: "8px 8px 0 0",
                 boxSizing: "border-box",
-                color: active || t.attention || into ? "var(--text)" : "var(--text-2)",
+                color: active || hovered || t.attention || into ? "var(--text)" : "var(--text-2)",
                 boxShadow: here?.mode === "reorder" ? "inset 2px 0 0 var(--text-3)" : into ? `inset 0 0 0 1px ${here?.ok ? "var(--accent)" : "var(--err)"}` : undefined,
                 opacity: dragged ? 0.55 : 1,
                 cursor: "pointer",
                 zIndex: sliding ? 2 : undefined,
                 transform: tabSlide?.done ? undefined : sliding ? `translateX(${tabSlide.dx}px)` : shift ? `translateX(${shift}px)` : undefined,
-                transition: tabSlide?.done || (sliding && !tabSlide.settling) ? "background 120ms, opacity 120ms" : "background 120ms, opacity 120ms, transform 150ms var(--ease-out)",
+                transition: tabSlide?.done || (sliding && !tabSlide.settling) ? "color 120ms, opacity 120ms" : "color 120ms, opacity 120ms, transform 150ms var(--ease-out)",
               }}
             >
-              {!active && !into && (
-                <span aria-hidden="true" style={{ position: "absolute", inset: "1px 3px 6px", zIndex: -1, borderRadius: 8, background: t.attention ? "var(--accent-tint)" : "var(--hover)", opacity: hovered || t.attention ? 1 : 0, transition: "opacity 120ms", pointerEvents: "none" }} />
+              {!into && (
+                <span aria-hidden="true" style={{ position: "absolute", inset: "1px 3px 6px", zIndex: -1, borderRadius: 8, background: t.attention ? "var(--accent-tint)" : "var(--tab-hover)", opacity: !active && (hovered || t.attention) ? 1 : 0, transition: "opacity 120ms", pointerEvents: "none" }} />
               )}
               {active && !into && (
                 <>
@@ -423,14 +418,8 @@ function TitleBar({
                   <span aria-hidden="true" style={{ position: "absolute", right: -FOOT, bottom: 0, width: FOOT, height: FOOT, background: footBg("100% 0"), pointerEvents: "none" }} />
                 </>
               )}
-              {divider && <span aria-hidden="true" style={{ position: "absolute", right: -1, top: 7, bottom: 8 + TAB_GAP, width: 1, background: "var(--line)", pointerEvents: "none" }} />}
-              {t.status === "err" ? (
-                <svg aria-hidden="true" width="8" height="8" viewBox="0 0 8 8" style={{ flex: "none", color: statusColor("err") }}>
-                  <path d="M1.5 1.5l5 5M6.5 1.5l-5 5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-                </svg>
-              ) : (
-                <span aria-hidden="true" data-anim={t.status === "warn" ? "pulse" : undefined} data-keep-motion={t.status === "warn" || undefined} style={{ width: 7, height: 7, flex: "none", borderRadius: "50%", background: t.status === "idle" ? "transparent" : statusColor(t.status), border: t.status === "idle" ? "1.5px solid var(--ring-idle)" : "none", boxSizing: "border-box" }} />
-              )}
+              {!!next && <span aria-hidden="true" style={{ position: "absolute", right: -1, top: 7, bottom: 8 + TAB_GAP, width: 1, background: "var(--line)", opacity: divider ? 1 : 0, transition: "opacity 120ms", pointerEvents: "none" }} />}
+              {t.status === "idle" ? <span aria-hidden="true" style={{ width: 8, height: 8, flex: "none", borderRadius: "50%", border: "1px solid var(--ring-idle)", boxSizing: "border-box" }} /> : <StatusDot status={t.status} />}
               {t.kind === "sftp" && (
                 <span aria-label="SFTP" style={{ display: "flex", flex: "none", color: "var(--text-2)" }}>
                   <SftpIcon size={13} />
@@ -454,7 +443,7 @@ function TitleBar({
                 data-icon-btn
                 style={{ ...iconBtn(22), background: undefined, flex: "none", color: "var(--text-2)" }}
               >
-                <Cross turned />
+                <CloseIcon />
               </button>
             </div>
           );
@@ -464,12 +453,6 @@ function TitleBar({
         <NewTabButton onClick={onNewTab} tabSized={tabs.length > 0} />
       </div>
       <div data-tauri-drag-region style={{ flex: 1, alignSelf: "stretch", minWidth: 24 }} />
-      {updateReady && (
-        <button type="button" onClick={onUpdate} title="An update is ready to install" style={{ display: "flex", alignItems: "center", gap: 6, flex: "none", height: 24, padding: "0 10px", marginRight: 4, border: "1px solid var(--line)", borderRadius: 12, background: "transparent", color: "var(--text)", fontSize: 12, cursor: "pointer" }}>
-          <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--ok)" }} />
-          Update
-        </button>
-      )}
       <button type="button" aria-label="Lock vault" title={`Lock vault (${KEYS.lock})`} onClick={onLock} style={{ ...iconBtn(), flex: "none", marginRight: IS_MAC ? 9 : 8, color: "var(--text-2)" }}>
         <LockIcon />
       </button>
@@ -484,11 +467,13 @@ export type DragHost = (e: React.MouseEvent, id: string, label: string) => void;
 function Sidebar({
   section,
   vaultActive,
+  updateReady,
   onSelect,
   onOpenPalette,
 }: {
   section: SectionId;
   vaultActive: boolean;
+  updateReady: boolean;
   onSelect: (s: SectionId) => void;
   onOpenPalette: () => void;
 }) {
@@ -534,6 +519,7 @@ function Sidebar({
             >
               <span data-nav-icon style={{ display: "flex" }}>{n.icon}</span>
               <span style={{ flex: 1 }}>{n.label}</span>
+              {n.id === "settings" && updateReady && <UpdateDot />}
             </button>
           );
         })}
@@ -550,7 +536,6 @@ export function Shell({
   activeTab,
   sidebarOpen,
   updateReady,
-  onUpdate,
   onToggleSidebar,
   onSelectSection,
   onDragTab,
@@ -570,7 +555,6 @@ export function Shell({
   activeTab: string;
   sidebarOpen: boolean;
   updateReady: boolean;
-  onUpdate: () => void;
   onToggleSidebar: () => void;
   onSelectSection: (s: SectionId) => void;
   onDragTab: (e: React.MouseEvent, id: string, name: string) => void;
@@ -607,16 +591,17 @@ export function Shell({
     <div className={theme === "light" ? "t-light" : "t-dark"} data-anim="app" style={{ position: "relative", width: "100%", height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", background: "var(--bg)", color: "var(--text)", fontFamily: SANS, fontSize: 13, lineHeight: 1.4 }}>
       <button type="button" aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} title={sidebarOpen ? "Hide sidebar" : "Show sidebar"} onClick={onToggleSidebar} style={{ ...iconBtn(), position: "absolute", top: (STRIP - 28) / 2, left: inset, zIndex: 3, color: "var(--text-2)" }}>
         <SidebarToggleIcon />
+        {updateReady && !sidebarOpen && <UpdateDot corner />}
       </button>
       <div style={{ display: "flex", height: STRIP, flex: "none" }}>
         <div data-tauri-drag-region style={{ width: sidebarOpen ? SIDEBAR_W : 0, flex: "none", overflow: "hidden", transition: slide("width") }}>
           <div data-tauri-drag-region style={{ width: SIDEBAR_W, height: "100%", background: "var(--bg-side)", borderRight: "1px solid var(--line)", borderBottom: "1px solid var(--line)", boxSizing: "border-box" }} />
         </div>
-        <TitleBar sidebarOpen={sidebarOpen} tabs={tabs} activeTab={activeTab} updateReady={updateReady} onUpdate={onUpdate} onLock={onLock} onSelectTab={onSelectTab} onCloseTab={onCloseTab} onDragTab={onDragTab} onReorderTab={onReorderTab} tabMenu={tabMenu} onNewTab={onNewTab} />
+        <TitleBar sidebarOpen={sidebarOpen} tabs={tabs} activeTab={activeTab} onLock={onLock} onSelectTab={onSelectTab} onCloseTab={onCloseTab} onDragTab={onDragTab} onReorderTab={onReorderTab} tabMenu={tabMenu} onNewTab={onNewTab} />
       </div>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div inert={!sidebarOpen || undefined} style={{ display: "flex", width: sidebarOpen ? SIDEBAR_W : 0, flex: "none", overflow: "hidden", transition: slide("width") }}>
-          <Sidebar section={section} vaultActive={vaultActive} onSelect={onSelectSection} onOpenPalette={onOpenPalette} />
+          <Sidebar section={section} vaultActive={vaultActive} updateReady={updateReady} onSelect={onSelectSection} onOpenPalette={onOpenPalette} />
         </div>
         <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", position: "relative" }}>{children}</div>
       </div>
