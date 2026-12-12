@@ -44,6 +44,22 @@ fn retire(session: Session) {
     }
 }
 
+// A slot still connecting is closed once its connect returns, so a caller never waits for a slow login.
+fn close_slot(slot: Arc<AsyncMutex<Option<Live>>>) {
+    let taken = slot.try_lock().ok().map(|mut live| live.take());
+    match taken {
+        Some(Some(l)) => close(l.session),
+        Some(None) => {}
+        None => {
+            tokio::spawn(async move {
+                if let Some(l) = slot.lock().await.take() {
+                    close(l.session);
+                }
+            });
+        }
+    }
+}
+
 impl AiPool {
     fn slot(&self, id: Uuid) -> Arc<AsyncMutex<Option<Live>>> {
         self.slots.lock().unwrap().entry(id).or_default().clone()
@@ -72,6 +88,10 @@ impl AiPool {
         let chain = chain?;
         allowed()?;
         let session = Arc::new(ssh.connect_route(host, &chain, vault).await?);
+        if let Err(e) = allowed() {
+            close(session);
+            return Err(e);
+        }
         *live = Some(Live { session: session.clone(), target, last_used: Instant::now() });
         Ok(session)
     }
@@ -90,27 +110,14 @@ impl AiPool {
     pub async fn forget(&self, id: Uuid) {
         let slot = self.slots.lock().unwrap().remove(&id);
         if let Some(slot) = slot {
-            if let Some(l) = slot.lock().await.take() {
-                close(l.session);
-            }
+            close_slot(slot);
         }
     }
 
     pub fn clear(&self) {
         let slots: Vec<_> = self.slots.lock().unwrap().drain().map(|(_, s)| s).collect();
         for slot in slots {
-            let taken = slot.try_lock().ok().map(|mut live| live.take());
-            match taken {
-                Some(Some(l)) => close(l.session),
-                Some(None) => {}
-                None => {
-                    tokio::spawn(async move {
-                        if let Some(l) = slot.lock().await.take() {
-                            close(l.session);
-                        }
-                    });
-                }
-            }
+            close_slot(slot);
         }
     }
 

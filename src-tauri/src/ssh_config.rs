@@ -197,7 +197,14 @@ impl Parser {
                 let port = lookup("port").and_then(|p| p.parse().ok()).unwrap_or(22);
                 let local_user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
                 let user = lookup("user").filter(|u| !u.is_empty()).unwrap_or_else(|| local_user.clone());
-                let configured = lookup("identityfile");
+                let named = blocks
+                    .iter()
+                    .filter(|b| b.patterns.as_ref().is_some_and(|ps| ps.iter().any(|p| p.eq_ignore_ascii_case(&alias))))
+                    .flat_map(|b| b.settings.iter())
+                    .find(|(k, _)| k == "identityfile")
+                    .map(|(_, v)| v.clone());
+                // Kestral binds one key, so the block that names this host beats a global default OpenSSH would try first.
+                let configured = named.or_else(|| lookup("identityfile"));
                 let identity_file = match configured {
                     Some(f) if f.eq_ignore_ascii_case("none") => None,
                     Some(f) if !f.is_empty() => Some(
@@ -430,6 +437,13 @@ Host *
         );
         assert!(parse("", None).is_empty());
         assert!(parse("Host *\n  User x\n", None).is_empty());
+    }
+
+    #[test]
+    fn the_host_block_key_beats_a_global_one() {
+        let hosts = parse("IdentityFile /k/global\nHost gitlab\n  IdentityFile /k/gitlab\nHost other\n", None);
+        assert_eq!(hosts[0].identity_file.as_deref(), Some("/k/gitlab"));
+        assert_eq!(hosts[1].identity_file.as_deref(), Some("/k/global"));
     }
 
     #[test]

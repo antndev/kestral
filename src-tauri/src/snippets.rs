@@ -172,6 +172,19 @@ impl SnippetStore {
         })
     }
 
+    pub fn update_with(&self, id: Uuid, f: impl FnOnce(&Snippet) -> Snippet) -> Result<Snippet> {
+        self.change(|items| {
+            let slot = items
+                .iter_mut()
+                .find(|s| s.id == id)
+                .ok_or_else(|| AppError::NotFound(id.to_string()))?;
+            let mut next = f(slot);
+            next.normalize();
+            *slot = next.clone();
+            Ok((next, true))
+        })
+    }
+
     pub fn folders(&self) -> Vec<String> {
         self.items.lock().unwrap().iter().map(|s| s.folder.clone()).collect()
     }

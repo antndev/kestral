@@ -37,6 +37,7 @@ pub(crate) fn load_unlocked(services: &crate::state::Services) {
     if let Err(e) = services.snippets.load() {
         tracing::error!("Loading snippets after unlock failed: {e}");
     }
+    services.policy.load();
     services.audit.load();
 }
 

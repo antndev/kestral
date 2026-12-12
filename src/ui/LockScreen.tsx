@@ -11,8 +11,8 @@ const shakeAnim = (n: number) => (n ? `${n % 2 ? "kst-shake-a" : "kst-shake-b"} 
 const title: CSSProperties = { margin: "0 0 12px", textAlign: "center", fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em" };
 const fieldBox: CSSProperties = { display: "flex", alignItems: "center", height: 44, border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-sunken)", boxSizing: "border-box", transition: "border-color 160ms" };
 const wide: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, height: 44, width: "100%", borderRadius: 8, fontSize: 16, boxSizing: "border-box" };
-const primary: CSSProperties = { ...wide, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)" };
-const secondary: CSSProperties = { ...wide, border: "1px solid transparent", background: "var(--btn)", color: "var(--btn-text)", cursor: "pointer", opacity: 1 };
+const primary: CSSProperties = { ...wide, border: "1px solid var(--btn-line)", background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
+const secondary: CSSProperties = { ...wide, border: "1px solid var(--btn-line)", background: "var(--btn)", color: "var(--btn-text)", cursor: "pointer", opacity: 1 };
 const footLink: CSSProperties = { opacity: 1, position: "absolute", left: "50%", bottom: 20, transform: "translateX(-50%)", padding: "4px 8px", border: 0, borderRadius: 6, background: "transparent", color: "var(--text-3)", fontSize: 12, whiteSpace: "nowrap" };
 const FORGOT = "Forgot password?";
 const card: CSSProperties = { display: "flex", flexDirection: "column", gap: 16, padding: 24, border: "1px solid var(--line)", borderRadius: 12, background: "var(--bg)", boxShadow: "0 16px 48px rgba(0,0,0,.28)" };

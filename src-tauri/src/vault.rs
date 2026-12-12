@@ -28,9 +28,10 @@ const SNIPPETS_ID: &str = "__kestral_snippets__";
 const IDENTITIES_ID: &str = "__kestral_identities__";
 const COLLECTIONS_ID: &str = "__kestral_collections__";
 const KNOWN_HOSTS_ID: &str = "__kestral_known_hosts__";
+const POLICY_ID: &str = "__kestral_policy__";
 
 fn is_reserved(id: &str) -> bool {
-    id == DEK_ID || id == HOSTS_ID || id == SNIPPETS_ID || id == IDENTITIES_ID || id == COLLECTIONS_ID || id == KNOWN_HOSTS_ID
+    id == DEK_ID || id == HOSTS_ID || id == SNIPPETS_ID || id == IDENTITIES_ID || id == COLLECTIONS_ID || id == KNOWN_HOSTS_ID || id == POLICY_ID
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,9 +84,21 @@ fn secret_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<V
     d.deserialize_seq(Bytes)
 }
 
-fn sealed_json(data: &BTreeMap<String, Record>) -> Result<Zeroizing<Vec<u8>>> {
-    let room = data.iter().map(|(id, r)| 6 * id.len() + 4 * r.value.len() + 160).sum::<usize>() + 16;
-    let mut out = Zeroizing::new(Vec::with_capacity(room));
+// Measures first, so the buffer never grows and leaves unwiped copies behind.
+pub(crate) fn sealed_json<T: Serialize>(data: &T) -> Result<Zeroizing<Vec<u8>>> {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0 += b.len();
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut size = Count(0);
+    serde_json::to_writer(&mut size, data)?;
+    let mut out = Zeroizing::new(Vec::with_capacity(size.0));
     serde_json::to_writer(&mut *out, data)?;
     Ok(out)
 }
@@ -349,6 +362,10 @@ impl Vault {
 
     pub const fn known_hosts_blob_id() -> &'static str {
         KNOWN_HOSTS_ID
+    }
+
+    pub const fn policy_blob_id() -> &'static str {
+        POLICY_ID
     }
 
     pub fn get_blob(&self, id: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {

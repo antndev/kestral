@@ -57,7 +57,6 @@ export interface PortForward {
   remote_port: number;
   autostart: boolean;
   kind: ForwardKind;
-  start_on_connect: boolean;
   ai_edited?: boolean;
 }
 
@@ -265,11 +264,6 @@ export const forwardStop = (hostId: string, forwardId: string) =>
 export const forwardActive = () => invoke<string[]>("forward_active");
 export const forwardMarkReviewed = (hostId: string, seen: PortForward) => invoke<boolean>("forward_mark_reviewed", { hostId, seen });
 export const forwardStats = () => invoke<Record<string, number>>("forward_stats");
-export interface ForwardFailed {
-  host: string;
-  name: string;
-  error: string;
-}
 
 export const sftpOpen = (id: string, hostId: string) =>
   invoke<string>("sftp_open", { id, hostId });

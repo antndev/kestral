@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useRef, useState } from "react";
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
 import { CloseIcon, PlusIcon, SearchIcon } from "./icons";
 import { IS_MAC, statusColor } from "./mock";
@@ -9,11 +9,11 @@ export const srOnly: CSSProperties = { position: "absolute", width: 1, height: 1
 export const oneLine: CSSProperties = { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 export const errLine: CSSProperties = { margin: 0, fontSize: 12, color: "var(--err)", overflowWrap: "anywhere" };
 export const pageBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-export const primaryBtn: CSSProperties = { ...pageBtn, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
+export const primaryBtn: CSSProperties = { ...pageBtn, background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
 export const dangerBtn: CSSProperties = { ...pageBtn, color: "var(--err)" };
 export const rowBtn: CSSProperties = { ...pageBtn, width: 144, justifyContent: "center" };
 export const smallBtn: CSSProperties = { display: "flex", alignItems: "center", gap: 6, height: 28, padding: "0 10px", border: "1px solid var(--btn-line)", borderRadius: 6, background: "var(--btn)", color: "var(--btn-text)", fontSize: 12, cursor: "pointer", boxSizing: "border-box", whiteSpace: "nowrap" };
-export const smallPrimaryBtn: CSSProperties = { ...smallBtn, border: "1px solid transparent", background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
+export const smallPrimaryBtn: CSSProperties = { ...smallBtn, background: "var(--pri)", color: "var(--pri-text)", fontWeight: 500 };
 export const iconBtn: CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, padding: 0, border: 0, borderRadius: 6, background: "transparent", color: "var(--text-2)", cursor: "pointer", flex: "none" };
 export const linkBtn: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--link)", textDecoration: "underline", textUnderlineOffset: 2, fontSize: 12, cursor: "pointer" };
 export const field: CSSProperties = { width: "100%", height: 32, padding: "0 10px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
@@ -22,7 +22,7 @@ export const sectionLabel: CSSProperties = { margin: "0 0 8px", fontSize: 12, fo
 export const tabular: CSSProperties = { fontVariantNumeric: "tabular-nums" };
 const infoRow: CSSProperties = { display: "flex", alignItems: "center", gap: 16, minHeight: 40, padding: "6px 14px", boxSizing: "border-box" };
 export const nameLink: CSSProperties = { padding: 0, border: 0, background: "transparent", color: "var(--text)", font: "inherit", textDecoration: "underline", textDecorationColor: "var(--text-3)", textUnderlineOffset: 3, cursor: "pointer" };
-export const group: CSSProperties = { border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg-group)", overflow: "hidden" };
+export const group: CSSProperties = { border: "1px solid var(--group-line)", borderRadius: 8, background: "var(--bg-group)", overflow: "hidden" };
 export const muted: CSSProperties = { color: "var(--text-3)" };
 export const th: CSSProperties = { height: 32, padding: "0 12px", fontWeight: 500, textAlign: "left", color: "var(--text-2)", borderBottom: "1px solid var(--line)", whiteSpace: "nowrap" };
 export const td: CSSProperties = { height: 40, padding: "0 12px", borderBottom: "1px solid var(--line-soft)" };
@@ -317,13 +317,53 @@ export function List({ children, label }: { children: ReactNode; label?: string 
 
 export type Fact = [string, ReactNode];
 
+/** When the element unmounts, a frozen, inert copy fades out in its place, so closing is as smooth as opening. */
+export function useExitFade(ref: { current: HTMLElement | null }) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const parent = el?.parentNode;
+    if (!el || !parent) return;
+    return () => {
+      const ghost = el.cloneNode(true) as HTMLElement;
+      if (getComputedStyle(el).position !== "fixed") {
+        const r = el.getBoundingClientRect();
+        Object.assign(ghost.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0", boxSizing: "border-box" });
+      }
+      queueMicrotask(() => {
+        if (el.isConnected || !parent.isConnected) return;
+        for (const n of [ghost, ...ghost.querySelectorAll("[id], [role], [aria-modal]")]) ["id", "role", "aria-modal"].forEach((a) => n.removeAttribute(a));
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        ghost.dataset.anim = "out";
+        parent.appendChild(ghost);
+        const done = () => ghost.remove();
+        ghost.addEventListener("animationend", (e) => e.target === ghost && done());
+        setTimeout(done, 500);
+      });
+    };
+  }, [ref]);
+}
+
+/** Folds its content open and shut; it stays mounted until the shut animation ends. Opening on mount is not animated. */
+export function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+  const [state, setState] = useState<{ shown: boolean; anim?: "reveal" | "conceal" }>({ shown: open });
+  if (open && (!state.shown || state.anim === "conceal")) setState({ shown: true, anim: "reveal" });
+  else if (!open && state.shown && state.anim !== "conceal") setState({ shown: true, anim: "conceal" });
+  if (!state.shown) return null;
+  return (
+    <div id={id} data-anim={state.anim} onAnimationEnd={(e) => e.target === e.currentTarget && setState({ shown: state.anim !== "conceal" })}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
 export function Facts({ rows }: { rows: Fact[] }) {
   return (
     <dl data-rows style={{ ...group, margin: 0 }}>
       {rows.map(([label, value], i) => (
         <div key={i} style={infoRow}>
           <dt style={{ flex: "none" }}>{label}</dt>
-          <dd title={typeof value === "string" ? value : undefined} style={{ ...oneLine, overflow: "clip", overflowClipMargin: 4, flex: 1, margin: 0, textAlign: "right", color: "var(--text-2)" }}>{value}</dd>
+          <dd title={typeof value === "string" ? value : undefined} style={{ ...oneLine, overflow: "clip", overflowClipMargin: 8, flex: 1, margin: 0, textAlign: "right", color: "var(--text-2)" }}>{value}</dd>
         </div>
       ))}
     </dl>

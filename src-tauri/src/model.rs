@@ -92,8 +92,6 @@ pub struct PortForward {
     #[serde(default)]
     pub kind: ForwardKind,
     #[serde(default)]
-    pub start_on_connect: bool,
-    #[serde(default)]
     pub ai_edited: bool,
 }
 
@@ -315,7 +313,6 @@ mod tests {
             remote_port: 80,
             autostart: false,
             kind: ForwardKind::Local,
-            start_on_connect: false,
             ai_edited,
         }
     }

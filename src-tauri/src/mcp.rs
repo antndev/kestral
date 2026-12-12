@@ -204,7 +204,6 @@ fn build_forward(id: Uuid, a: ForwardFields, name: String) -> std::result::Resul
         remote_port,
         autostart: false,
         kind,
-        start_on_connect: false,
         ai_edited: true,
     })
 }
@@ -618,28 +617,24 @@ impl KestralMcp {
                 ))]))
             }
         };
-        let existing = match self.services.snippets.get(id) {
-            Ok(s) => s,
-            Err(e) => return Ok(CallToolResult::error(vec![Content::text(e.to_string())])),
-        };
         let targets = match a.target_host_ids.as_deref().map(parse_host_ids) {
-            None => existing.target_host_ids.clone(),
-            Some(Ok(t)) => t,
+            None => None,
+            Some(Ok(t)) => Some(t),
             Some(Err(e)) => return Ok(CallToolResult::error(vec![Content::text(e)])),
         };
-        let updated = Snippet {
+        let changed = self.services.snippets.update_with(id, |existing| Snippet {
             id,
             label: a.label,
             script: a.script,
-            target_host_ids: targets,
-            folder: a.folder.unwrap_or(existing.folder),
-            vars: existing.vars,
+            target_host_ids: targets.unwrap_or_else(|| existing.target_host_ids.clone()),
+            folder: a.folder.unwrap_or_else(|| existing.folder.clone()),
+            vars: existing.vars.clone(),
             parallel: existing.parallel,
             open_tabs: existing.open_tabs,
             ai_edited: true,
-        };
-        match self.services.snippets.update(updated.clone()) {
-            Ok(()) => {
+        });
+        match changed {
+            Ok(updated) => {
                 crate::events::data_changed("snippets");
                 self.services.audit.record(
                     id.to_string(),
@@ -780,7 +775,6 @@ impl KestralMcp {
             let existing = host.forwards[idx].clone();
             let mut fwd = build_forward(existing.id, a.forward, existing.name).map_err(AppError::Other)?;
             fwd.autostart = existing.autostart;
-            fwd.start_on_connect = existing.start_on_connect;
             host.forwards[idx] = fwd.clone();
             Ok((host.clone(), fwd))
         });

@@ -143,6 +143,17 @@ input[type="checkbox"]:disabled {
     opacity: 0;
   }
 }
+@keyframes kst-conceal {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes kst-out {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes kst-menu {
   from {
     opacity: 0;
@@ -228,14 +239,29 @@ input[type="checkbox"]:disabled {
 [role="menu"] {
   animation: kst-menu calc(140ms * var(--anim-scale, 1)) var(--ease-out) backwards;
 }
-[data-anim="reveal"] {
+[data-anim="reveal"],
+[data-anim="conceal"] {
   display: grid;
   grid-template-rows: 1fr;
   animation: kst-reveal calc(180ms * var(--anim-scale, 1)) var(--ease-out) backwards;
 }
-[data-anim="reveal"] > * {
+[data-anim="conceal"] {
+  animation: kst-conceal calc(160ms * var(--anim-scale, 1)) var(--ease-out) forwards;
+}
+[data-anim="reveal"] > *,
+[data-anim="conceal"] > * {
   min-height: 0;
   overflow: hidden;
+}
+[data-anim="toast"] {
+  animation: kst-pop calc(220ms * var(--anim-scale, 1)) var(--ease-out) backwards;
+}
+[data-anim="out"] {
+  animation: kst-out calc(120ms * var(--anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+[data-anim="out"] > * {
+  animation: none;
 }
 [data-anim="tab"] {
   animation: kst-rise calc(180ms * var(--anim-scale, 1)) var(--ease-out) backwards;
@@ -265,6 +291,15 @@ button:active:not(:disabled):not([data-no-press]) {
 [data-icon-btn] {
   background: transparent;
   transition: background calc(120ms * var(--anim-scale, 1)), color calc(120ms * var(--anim-scale, 1)), transform calc(160ms * var(--anim-scale, 1)) var(--ease-out);
+}
+[data-select][data-quiet] {
+  background: transparent;
+  transition: background calc(120ms * var(--anim-scale, 1)), color calc(120ms * var(--anim-scale, 1));
+}
+[data-select][data-quiet]:hover:not(:disabled),
+[data-select][data-quiet][aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--text) !important;
 }
 [data-icon-btn]:hover:not(:disabled) {
   background: var(--hover);
@@ -325,7 +360,7 @@ input[type="password"]::-ms-clear {
   opacity: 1;
 }
 [data-rows] > * + * {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--row-line);
 }
 tr[data-row]:hover {
   background: var(--bg-sunken);

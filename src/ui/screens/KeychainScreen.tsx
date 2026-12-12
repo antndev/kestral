@@ -8,7 +8,7 @@ import { CheckIcon, CopyIcon, KeyIcon, LockIcon, TrashIcon, UserIcon, WarningIco
 import { ConfirmDialog, Modal } from "../overlays/Dialogs";
 import { Stable } from "../Stable";
 import { SegGroup, Segmented, segItem } from "../SegGroup";
-import { Actions, AddButton, Block, DetailHead, EditFooter, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, StatusText, arrowNav, dangerBtn, errLine, field, fieldLabel, nameLink, oneLine, pageBtn, primaryBtn, smallBtn, useAlive, useLeave, useNotice, whenLeft, type Fact } from "../kit";
+import { Actions, AddButton, Block, DetailHead, EditFooter, EmptyState, Facts, List, ListFilter, ListHead, ListItem, ScreenHeader, SplitView, StatusText, arrowNav, dangerBtn, errLine, field, fieldLabel, nameLink, oneLine, pageBtn, primaryBtn, smallBtn, useAlive, useLeave, useNotice, whenLeft, type Fact } from "../kit";
 import { ItemMenu, MoreButton, useMenu } from "../Menu";
 import type { MenuState } from "../Menu";
 import { Select } from "../Select";
@@ -499,6 +499,7 @@ export function KeychainScreen(p: { hosts: Host[]; onHostsChanged(): void; onEdi
                   onShowIdentities={() => setTab("identities")}
                   onDelete={() => deleteSecret(current.id)}
                   onRetry={() => retryKey(current.id)}
+                  onStale={retryKey}
                   onEditHost={p.onEditHost}
                   menu={keyMenu}
                 />
@@ -662,6 +663,7 @@ function KeyDetail(p: {
   onRename(next: string): Promise<void>;
   onDelete(): Promise<void>;
   onRetry(): void;
+  onStale(id: string): void;
   onEditHost?(h: Host): void;
   onShowIdentities(): void;
   claimEditFocus(): boolean;
@@ -788,7 +790,7 @@ function KeyDetail(p: {
   if (mode === "edit") {
     return (
       <>
-        <KeyForm secret={p.secret} info={p.info} takenIds={p.takenIds} onRename={p.onRename} onComment={p.onRetry} onCancel={backToView} onDelete={() => setModal("delete")} />
+        <KeyForm secret={p.secret} info={p.info} takenIds={p.takenIds} onRename={p.onRename} onComment={p.onStale} onCancel={backToView} onDelete={() => setModal("delete")} />
         {overlays}
       </>
     );
@@ -876,7 +878,7 @@ function KeyDetail(p: {
   );
 }
 
-function KeyForm(p: { secret: SecretMeta; info: KeyInfo | undefined; takenIds: string[]; onRename(next: string): Promise<void>; onComment(): void; onCancel(): void; onDelete(): void }) {
+function KeyForm(p: { secret: SecretMeta; info: KeyInfo | undefined; takenIds: string[]; onRename(next: string): Promise<void>; onComment(id: string): void; onCancel(): void; onDelete(): void }) {
   const alive = useAlive();
   const ok = p.info?.ok === true ? p.info : null;
   const comment0 = ok?.comment ?? "";
@@ -905,7 +907,7 @@ function KeyForm(p: { secret: SecretMeta; info: KeyInfo | undefined; takenIds: s
       if (nextName !== p.secret.id) await p.onRename(nextName);
       if (comment.trim() !== comment0) {
         await api.keySetComment(nextName, comment.trim());
-        p.onComment();
+        p.onComment(nextName);
       }
       if (nextName === p.secret.id && alive.current) p.onCancel();
       return true;
@@ -957,11 +959,10 @@ function kindMismatch(auth: AuthMethod, kind: SecretKind): string {
 
 function Empty(p: { icon: ReactNode; text: string; children?: ReactNode }) {
   return (
-    <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, borderTop: "1px solid var(--line)", padding: 24, textAlign: "center", color: "var(--text-2)" }}>
-      <span aria-hidden="true" data-empty-icon style={{ display: "flex", color: "var(--text-2)" }}>{p.icon}</span>
+    <EmptyState icon={p.icon}>
       <span>{p.text}</span>
       {p.children}
-    </div>
+    </EmptyState>
   );
 }
 

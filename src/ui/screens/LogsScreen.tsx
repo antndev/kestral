@@ -209,6 +209,7 @@ export function LogsScreen() {
   const [hostId, setHostId] = useState("");
   const [decision, setDecision] = useState<DecisionFilter>("all");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [closing, setClosing] = useState<Set<string>>(() => new Set());
   const [limit, setLimit] = useState(PAGE);
   const menu = useMenu<string>();
 
@@ -306,13 +307,21 @@ export function LogsScreen() {
   const unit = total === 1 ? "entry" : "entries";
   const status = entries === null ? "" : err ? `Refresh failed: ${err}` : !filtered.length ? "" : filtering ? `${filtered.length} of ${total}` : `${total} ${unit}`;
 
+  const without = (id: string) => (cur: Set<string>) => {
+    const next = new Set(cur);
+    next.delete(id);
+    return next;
+  };
+
   function toggle(id: string) {
-    setOpen((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    if (closing.has(id)) setClosing(without(id));
+    else if (open.has(id)) setClosing((cur) => new Set(cur).add(id));
+    else setOpen((cur) => new Set(cur).add(id));
+  }
+
+  function closed(id: string) {
+    setOpen(without(id));
+    setClosing(without(id));
   }
 
   function clearFilters() {
@@ -385,11 +394,12 @@ export function LogsScreen() {
                 </tr>
               )}
               {shown.map((e, i) => {
-                const expanded = open.has(e.id);
+                const shut = closing.has(e.id);
+                const expanded = open.has(e.id) && !shut;
                 const day = fmtDay(e.timestamp);
                 const newDay = day !== "" && (i === 0 || day !== fmtDay(shown[i - 1].timestamp));
                 const note = e.detail || (untracked(e) ? UNTRACKED : DECISION_HINT[e.decision]);
-                const joined: CSSProperties | null = expanded ? { borderBottom: "1px solid transparent" } : null;
+                const joined: CSSProperties | null = open.has(e.id) ? { borderBottom: "1px solid transparent" } : null;
                 return (
                   <Fragment key={e.id}>
                     {newDay && (
@@ -433,11 +443,11 @@ export function LogsScreen() {
                       <td style={{ ...cell, ...joined }}><Decision decision={e.decision} sel={expanded} /></td>
                       <td style={{ ...cell, ...joined, paddingRight: 20 }}><Result e={e} /></td>
                     </tr>
-                    {expanded && (
-                      <tr style={{ background: "var(--sel)" }}>
+                    {open.has(e.id) && (
+                      <tr style={{ background: expanded ? "var(--sel)" : undefined }}>
                         <td style={{ borderBottom: "1px solid var(--line-soft)" }} />
                         <td colSpan={COLS - 1} style={{ padding: 0, borderBottom: "1px solid var(--line-soft)" }}>
-                          <div data-anim="reveal">
+                          <div data-anim={shut ? "conceal" : "reveal"} onAnimationEnd={(ev) => shut && ev.target === ev.currentTarget && closed(e.id)}>
                             <div>
                               <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 20px 12px 12px" }}>
                                 <div data-selectable style={{ maxHeight: 240, overflowY: "auto", fontFamily: MONO, fontSize: 12, lineHeight: "20px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", cursor: "text" }}>

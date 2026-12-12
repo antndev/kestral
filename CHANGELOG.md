@@ -3,6 +3,32 @@
 All notable changes to Kestral are documented here. This project follows
 [Keep a Changelog](https://keepachangelog.com) and semantic versioning.
 
+## 0.2.54 - 2026-12-12
+
+### Security
+- AI access settings (on or off, allowed actions, protected paths) are stored encrypted in the vault instead of plain files in the data folder, so nothing with local file access can rewrite them. Existing settings move over on the first unlock.
+- An AI session whose connection finishes after AI access was turned off is closed right away.
+- Opening SFTP for a host the AI changed asks for the review even when a tab already shows that host.
+- Export no longer leaves extra decrypted copies of the bundle in memory.
+
+### Changed
+- Port forwards start "Manually" or "When Kestral opens". "When the host connects" is gone; forwards that used it now start manually.
+- Closing is animated like opening: log details and the Advanced section fold shut, dialogs, menus and toasts fade out. Toasts slide in.
+- Detail and settings boxes have no outer border in the dark theme and quieter separators. The Start dropdown in a port forward lines up with the other values.
+- Unlock and other primary buttons use a medium weight and a fine edge.
+- Switches and buttons in Settings and AI access sit at the right edge.
+
+### Fixed
+- Import reuses a key or password that is already in the vault with the same value instead of adding a copy, and no longer duplicates an identity that exists under another name.
+- Export stops with an error when hosts or snippets could not be read instead of writing an incomplete file.
+- Importing from ~/.ssh/config takes the IdentityFile of the block that names the host over a global one.
+- The audit log keeps every entry of the last 7 days, even after a flood of entries.
+- SFTP downloads replace an existing file only after the new one is fully on disk. Folder downloads stop with an error on a name this computer cannot store instead of skipping it, and a cancelled folder transfer reports as cancelled.
+- Copying a folder between two servers no longer skips names Windows could not store.
+- An AI snippet edit no longer overwrites a change made at the same moment.
+- Connecting right after saving a host in the editor uses the saved host.
+- After renaming a key and changing its comment, the detail shows the new comment.
+
 ## 0.2.53 - 2026-12-11
 
 ### Security

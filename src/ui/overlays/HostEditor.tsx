@@ -9,7 +9,7 @@ import { ArrowIcon, CheckIcon, ChevronIcon, CloseIcon, CopyIcon, PlusIcon, Trash
 import { Overlay, useModalLayer } from "./Dialogs";
 import { GenerateDialog, ImportDialog, freeName, keyAlgo, nameError } from "../screens/KeychainScreen";
 import { Stable } from "../Stable";
-import { Actions, Toggle, fieldLabel, iconBtn, pageBtn, primaryBtn, smallBtn, useAlive, useLeave } from "../kit";
+import { Actions, Collapse, Toggle, fieldLabel, iconBtn, pageBtn, primaryBtn, smallBtn, useAlive, useLeave } from "../kit";
 import { Select } from "../Select";
 import { Segmented } from "../SegGroup";
 
@@ -26,7 +26,6 @@ interface ForwardDraft {
   remote_port: string;
   autostart: boolean;
   kind: ForwardKind;
-  start_on_connect: boolean;
 }
 
 const NEW = "__new__";
@@ -105,7 +104,7 @@ function uniqueLabel(base: string, hosts: Host[]): string {
   for (let i = 2; ; i++) if (!taken.has(`${b}${sep}${i}`.toLowerCase())) return `${b}${sep}${i}`;
 }
 function toDraft(f: PortForward): ForwardDraft {
-  return { id: f.id, name: f.name ?? "", local_host: f.local_host, local_port: String(f.local_port), remote_host: f.remote_host, remote_port: String(f.remote_port), autostart: f.autostart, kind: f.kind ?? "local", start_on_connect: !!f.start_on_connect };
+  return { id: f.id, name: f.name ?? "", local_host: f.local_host, local_port: String(f.local_port), remote_host: f.remote_host, remote_port: String(f.remote_port), autostart: f.autostart, kind: f.kind ?? "local" };
 }
 function fromDraft(d: ForwardDraft): PortForward {
   const remotePort = d.kind === "dynamic" ? 0 : Number(d.remote_port);
@@ -118,7 +117,6 @@ function fromDraft(d: ForwardDraft): PortForward {
     remote_port: remotePort,
     autostart: d.autostart,
     kind: d.kind,
-    start_on_connect: d.start_on_connect,
   };
 }
 function mergeForwards(drafts: ForwardDraft[], opened: PortForward[], fresh: PortForward[]): PortForward[] {
@@ -1257,8 +1255,8 @@ export function HostEditor(p: {
                   Advanced
                 </button>
               </h3>
-              {advancedOpen && (
-                <div id={fid("adv-body")} style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+              <Collapse open={advancedOpen} id={fid("adv-body")}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
                   {/* Port forwards */}
                   <section aria-labelledby={fid("fwd")} style={sectionStyle}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1271,7 +1269,7 @@ export function HostEditor(p: {
                             const used = new Set(cur.filter((f) => isLoopbackBind(f.local_host)).map((f) => Number(f.local_port)));
                             let port = 8080;
                             while (used.has(port) && port < 65535) port++;
-                            return [...cur, { id: crypto.randomUUID(), name: "", local_host: "127.0.0.1", local_port: String(port), remote_host: "localhost", remote_port: String(port), autostart: false, kind: "local" as ForwardKind, start_on_connect: false }];
+                            return [...cur, { id: crypto.randomUUID(), name: "", local_host: "127.0.0.1", local_port: String(port), remote_host: "localhost", remote_port: String(port), autostart: false, kind: "local" as ForwardKind }];
                           })
                         }
                         style={smallBtn}
@@ -1493,17 +1491,12 @@ export function HostEditor(p: {
                           <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                             Start
                             <Select
-                              value={f.autostart && f.start_on_connect ? "both" : f.autostart ? "open" : f.start_on_connect ? "connect" : "manual"}
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                patchForward(f.id, { autostart: v === "open" || v === "both", start_on_connect: v === "connect" || v === "both" });
-                              }}
+                              value={f.autostart ? "open" : "manual"}
+                              onChange={(e) => patchForward(f.id, { autostart: e.target.value === "open" })}
                               style={{ ...selectStyle(), width: "auto", flex: 1 }}
                             >
                               <option value="manual">Manually</option>
                               <option value="open">When Kestral opens</option>
-                              <option value="connect">When the host connects</option>
-                              {f.autostart && f.start_on_connect && <option value="both">When Kestral opens or the host connects</option>}
                             </Select>
                           </label>
                         </div>
@@ -1680,7 +1673,7 @@ export function HostEditor(p: {
                     </div>
                   </section>
                 </div>
-              )}
+              </Collapse>
             </section>
           </div>
 

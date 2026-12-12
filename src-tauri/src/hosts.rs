@@ -578,7 +578,6 @@ mod tests {
             remote_port: 80,
             autostart: true,
             kind: Default::default(),
-            start_on_connect: false,
             ai_edited: false,
         };
         let mut mine = host("mine", None);

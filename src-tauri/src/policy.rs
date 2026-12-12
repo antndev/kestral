@@ -1,10 +1,11 @@
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::model::AiPolicy;
+use crate::vault::Vault;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct AiCaps {
@@ -62,10 +63,19 @@ struct Inner {
 
 pub struct PolicyEngine {
     inner: Mutex<Inner>,
-    state_path: PathBuf,
-    protected_path: PathBuf,
-    caps_path: PathBuf,
+    data_dir: PathBuf,
+    vault: Arc<Vault>,
 }
+
+// Kept in the vault, not as files in the data dir, so an AI with local file access cannot grant itself more.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    state: String,
+    caps: AiCaps,
+    protected: Vec<String>,
+}
+
+const LEGACY_FILES: [&str; 3] = ["ai_state", "ai_caps.json", "protected_paths.json"];
 
 /// Paths the AI must never write to, unless the user changes the list. These
 /// are the classic footholds: adding a key to authorized_keys or rewriting the
@@ -74,7 +84,6 @@ fn default_protected() -> Vec<String> {
     vec![".ssh/authorized_keys".to_string(), ".ssh/config".to_string()]
 }
 
-const PROTECTED_VERSION: u32 = 3;
 const KEY_FILE_COMPANIONS: [&str; 2] = [".ssh/authorized_keys2", "administrators_authorized_keys"];
 
 fn with_companions(pattern: &str) -> Vec<&str> {
@@ -95,13 +104,7 @@ enum StoredProtected {
     Legacy(Vec<String>),
 }
 
-#[derive(Serialize)]
-struct SavedProtected<'a> {
-    version: u32,
-    paths: &'a [String],
-}
-
-fn load_protected(path: &std::path::Path) -> Vec<String> {
+fn legacy_protected(path: &std::path::Path) -> Vec<String> {
     let Ok(raw) = std::fs::read_to_string(path) else {
         return default_protected();
     };
@@ -110,18 +113,32 @@ fn load_protected(path: &std::path::Path) -> Vec<String> {
         Ok(StoredProtected::Legacy(paths)) => (1, paths),
         Err(_) => return default_protected(),
     };
-    if version < PROTECTED_VERSION {
-        if version == 2 {
-            paths.retain(|p| !KEY_FILE_COMPANIONS.iter().any(|c| p.trim().eq_ignore_ascii_case(c)));
-        }
-        let _ = save_protected(path, &paths);
+    if version == 2 {
+        paths.retain(|p| !KEY_FILE_COMPANIONS.iter().any(|c| p.trim().eq_ignore_ascii_case(c)));
     }
     paths
 }
 
-fn save_protected(path: &std::path::Path, paths: &[String]) -> crate::error::Result<()> {
-    let json = serde_json::to_string_pretty(&SavedProtected { version: PROTECTED_VERSION, paths })?;
-    Ok(crate::util::atomic_write(path, json.as_bytes())?)
+fn parse_state(saved: &str) -> (bool, Option<DateTime<Utc>>) {
+    let saved = saved.trim();
+    if saved == "forever" {
+        (true, None)
+    } else if let Some(ts) = saved.strip_prefix("until ") {
+        match DateTime::parse_from_rfc3339(ts.trim()) {
+            Ok(dt) if dt.with_timezone(&Utc) > Utc::now() => (true, Some(dt.with_timezone(&Utc))),
+            _ => (false, None),
+        }
+    } else if let Some(rest) = saved.strip_prefix("on") {
+        // Back-compat with the earlier "on <minutes>" format.
+        let mins = rest.trim().parse::<i64>().unwrap_or(30);
+        if mins <= 0 {
+            (true, None)
+        } else {
+            (true, Some(Utc::now() + Duration::minutes(mins.clamp(1, PolicyEngine::MAX_MINUTES))))
+        }
+    } else {
+        (false, None)
+    }
 }
 
 /// Canonicalize a path the way the SFTP/OpenSSH server would before it opens the
@@ -262,50 +279,58 @@ fn path_text(path: &std::path::Path) -> String {
 impl PolicyEngine {
     const MAX_MINUTES: i64 = 24 * 60;
 
-    pub fn new(state_path: PathBuf, protected_path: PathBuf, caps_path: PathBuf) -> Self {
-        // Persisted as an absolute expiry ("until <RFC3339>"), "forever" for no
-        // limit, or "off". Storing an absolute time means a restart neither
-        // resets the countdown nor revives an already-elapsed grant.
-        let raw = std::fs::read_to_string(&state_path).unwrap_or_default();
-        let saved = raw.trim();
-        let (enabled, expires_at) = if saved == "forever" {
-            (true, None)
-        } else if let Some(ts) = saved.strip_prefix("until ") {
-            match DateTime::parse_from_rfc3339(ts.trim()) {
-                Ok(dt) if dt.with_timezone(&Utc) > Utc::now() => (true, Some(dt.with_timezone(&Utc))),
-                _ => (false, None),
-            }
-        } else if let Some(rest) = saved.strip_prefix("on") {
-            // Back-compat with the earlier "on <minutes>" format.
-            let mins = rest.trim().parse::<i64>().unwrap_or(30);
-            if mins <= 0 {
-                (true, None)
-            } else {
-                (true, Some(Utc::now() + Duration::minutes(mins.clamp(1, Self::MAX_MINUTES))))
-            }
-        } else {
-            (false, None)
-        };
-        let protected = load_protected(&protected_path);
-        // Persisted like the rest of the policy, so a user narrowing what the AI
-        // may read is not silently widened back to the permissive defaults on
-        // the next restart.
-        let caps = match std::fs::read_to_string(&caps_path) {
-            Ok(s) => serde_json::from_str::<AiCaps>(&s).unwrap_or_default(),
-            Err(_) => AiCaps::default(),
-        };
+    pub fn new(data_dir: PathBuf, vault: Arc<Vault>) -> Self {
         Self {
             inner: Mutex::new(Inner {
-                enabled,
-                expires_at,
+                enabled: false,
+                expires_at: None,
                 default_minutes: 30,
-                caps,
-                protected,
+                caps: AiCaps::default(),
+                protected: default_protected(),
             }),
-            state_path,
-            protected_path,
-            caps_path,
+            data_dir,
+            vault,
         }
+    }
+
+    /// Read the policy from the unlocked vault. The first run takes over the old
+    /// plain files once; files that turn up later are removed, never read.
+    pub fn load(&self) {
+        let stored = match self.vault.get_blob(Vault::policy_blob_id()) {
+            Ok(b) => b.and_then(|b| serde_json::from_slice::<Saved>(&b).ok()),
+            Err(_) => return,
+        };
+        let saved = stored.unwrap_or_else(|| {
+            let read = |name: &str| std::fs::read_to_string(self.data_dir.join(name)).unwrap_or_default();
+            Saved {
+                state: read("ai_state"),
+                caps: serde_json::from_str(&read("ai_caps.json")).unwrap_or_default(),
+                protected: legacy_protected(&self.data_dir.join("protected_paths.json")),
+            }
+        });
+        let mut inner = self.inner.lock().unwrap();
+        (inner.enabled, inner.expires_at) = parse_state(&saved.state);
+        inner.caps = saved.caps;
+        inner.protected = saved.protected;
+        if let Err(e) = self.persist(&inner) {
+            tracing::error!("AI access settings not saved: {e}");
+            return;
+        }
+        for name in LEGACY_FILES {
+            let _ = std::fs::remove_file(self.data_dir.join(name));
+        }
+    }
+
+    // The state is an absolute expiry ("until <RFC3339>"), "forever" or "off",
+    // so a restart neither resets the countdown nor revives an elapsed grant.
+    fn persist(&self, inner: &Inner) -> crate::error::Result<()> {
+        let state = match (inner.enabled, inner.expires_at) {
+            (false, _) => "off".to_string(),
+            (true, None) => "forever".to_string(),
+            (true, Some(exp)) => format!("until {}", exp.to_rfc3339()),
+        };
+        let saved = Saved { state, caps: inner.caps, protected: inner.protected.clone() };
+        self.vault.put_blob(Vault::policy_blob_id(), &serde_json::to_vec(&saved)?)
     }
 
     pub fn protected_paths(&self) -> Vec<String> {
@@ -319,16 +344,20 @@ impl PolicyEngine {
             .filter(|p| !p.is_empty())
             .collect();
         let mut inner = self.inner.lock().unwrap();
-        save_protected(&self.protected_path, &cleaned)?;
-        inner.protected = cleaned;
+        let old = std::mem::replace(&mut inner.protected, cleaned);
+        if let Err(e) = self.persist(&inner) {
+            inner.protected = old;
+            return Err(e);
+        }
         Ok(())
     }
 
     /// True if AI writes to `path` are blocked by the protection list.
     pub fn is_app_data(&self, path: &std::path::Path) -> bool {
-        let Some(dir) = self.state_path.parent().filter(|d| !d.as_os_str().is_empty()) else {
+        let dir = self.data_dir.as_path();
+        if dir.as_os_str().is_empty() {
             return false;
-        };
+        }
         let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
         let dir_text = path_text(&canon);
         let p = path_text(path);
@@ -382,17 +411,10 @@ impl PolicyEngine {
                 .any(|pat| words.iter().any(|w| path_matches(w, pat)))
     }
 
+    // A grant that lapses while the vault is locked still reads as off later, its stored expiry has passed.
     fn persist_state(&self, inner: &Inner) {
-        let s = if !inner.enabled {
-            "off".to_string()
-        } else if inner.expires_at.is_none() {
-            "forever".to_string()
-        } else {
-            format!("until {}", inner.expires_at.unwrap().to_rfc3339())
-        };
-        if let Err(e) = crate::util::atomic_write(&self.state_path, s.as_bytes()) {
-            tracing::error!("AI access state not saved ({e}), removing it so a restart starts with AI access off");
-            let _ = std::fs::remove_file(&self.state_path);
+        if let Err(e) = self.persist(inner) {
+            tracing::warn!("AI access state not saved: {e}");
         }
     }
 
@@ -453,9 +475,11 @@ impl PolicyEngine {
 
     pub fn set_caps(&self, caps: AiCaps) -> crate::error::Result<()> {
         let mut inner = self.inner.lock().unwrap();
-        let json = serde_json::to_string_pretty(&caps)?;
-        crate::util::atomic_write(&self.caps_path, json.as_bytes())?;
-        inner.caps = caps;
+        let old = std::mem::replace(&mut inner.caps, caps);
+        if let Err(e) = self.persist(&inner) {
+            inner.caps = old;
+            return Err(e);
+        }
         Ok(())
     }
 
@@ -485,21 +509,52 @@ impl PolicyEngine {
 mod tests {
     use super::*;
 
-    fn engine(protected: &[&str]) -> PolicyEngine {
+    fn fresh() -> (PathBuf, Arc<Vault>) {
         let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let pp = dir.join("protected.json");
-        std::fs::write(&pp, serde_json::to_string(protected).unwrap()).unwrap();
-        PolicyEngine::new(dir.join("ai_state"), pp, dir.join("caps.json"))
+        let vault = Arc::new(Vault::new(dir.join("vault.json")));
+        vault.create("pw").unwrap();
+        (dir, vault)
+    }
+
+    fn open(dir: &std::path::Path, vault: &Arc<Vault>) -> PolicyEngine {
+        let p = PolicyEngine::new(dir.to_path_buf(), vault.clone());
+        p.load();
+        p
+    }
+
+    fn engine(protected: &[&str]) -> PolicyEngine {
+        let (dir, vault) = fresh();
+        std::fs::write(dir.join("protected_paths.json"), serde_json::to_string(protected).unwrap()).unwrap();
+        open(&dir, &vault)
+    }
+
+    #[test]
+    fn old_policy_files_move_into_the_vault_and_later_files_are_ignored() {
+        let (dir, vault) = fresh();
+        std::fs::write(dir.join("ai_state"), "forever").unwrap();
+        std::fs::write(dir.join("ai_caps.json"), serde_json::to_string(&AiCaps { list_secrets: false, ..AiCaps::default() }).unwrap()).unwrap();
+        let p = open(&dir, &vault);
+        assert!(p.is_active());
+        assert!(!p.caps().list_secrets);
+        assert!(LEGACY_FILES.iter().all(|f| !dir.join(f).exists()));
+
+        p.disable();
+        std::fs::write(dir.join("ai_state"), "forever").unwrap();
+        std::fs::write(dir.join("protected_paths.json"), r#"{"version":3,"paths":[]}"#).unwrap();
+        let again = open(&dir, &vault);
+        assert!(!again.is_active());
+        assert!(again.is_protected("/root/.ssh/authorized_keys"));
+        assert!(!dir.join("ai_state").exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn v2_list_drops_the_auto_added_companions_once() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let pp = dir.join("protected.json");
-        std::fs::write(&pp, r#"{"version":2,"paths":[".ssh/authorized_keys",".ssh/config",".ssh/authorized_keys2","administrators_authorized_keys","/srv/secret"]}"#).unwrap();
-        let p = PolicyEngine::new(dir.join("ai_state"), pp.clone(), dir.join("caps.json"));
+        let (dir, vault) = fresh();
+        std::fs::write(dir.join("protected_paths.json"), r#"{"version":2,"paths":[".ssh/authorized_keys",".ssh/config",".ssh/authorized_keys2","administrators_authorized_keys","/srv/secret"]}"#).unwrap();
+        let p = open(&dir, &vault);
         assert_eq!(p.protected_paths(), vec![".ssh/authorized_keys".to_string(), ".ssh/config".to_string(), "/srv/secret".to_string()]);
         assert!(p.is_protected("/home/x/.ssh/authorized_keys2"));
         assert!(p.is_protected("C:/ProgramData/ssh/administrators_authorized_keys"));
@@ -570,44 +625,35 @@ mod tests {
 
     #[test]
     fn bounded_grant_persists_absolute_expiry() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let state = dir.join("ai_state");
-        let prot = dir.join("protected.json");
+        let (dir, vault) = fresh();
 
-        let p = PolicyEngine::new(state.clone(), prot.clone(), dir.join("caps.json"));
+        let p = open(&dir, &vault);
         p.enable(Some(30));
         let exp = p.status().expires_at.expect("bounded grant has an expiry");
 
         // Reopening restores the same expiry, not a fresh full window.
-        let p2 = PolicyEngine::new(state.clone(), prot.clone(), dir.join("caps.json"));
+        let p2 = open(&dir, &vault);
         assert!(p2.is_active());
         assert_eq!(exp, p2.status().expires_at.expect("expiry restored"));
 
         // An already-elapsed grant restores as off, never revived.
-        std::fs::write(
-            &state,
-            format!("until {}", (Utc::now() - Duration::minutes(1)).to_rfc3339()),
-        )
-        .unwrap();
-        let p3 = PolicyEngine::new(state, prot, dir.join("caps.json"));
+        p2.inner.lock().unwrap().expires_at = Some(Utc::now() - Duration::minutes(1));
+        p2.persist(&p2.inner.lock().unwrap()).unwrap();
+        let p3 = open(&dir, &vault);
         assert!(!p3.is_active());
     }
 
     #[test]
     fn no_time_limit_stays_active_and_persists() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let state = dir.join("ai_state");
-        let prot = dir.join("protected.json");
+        let (dir, vault) = fresh();
 
-        let p = PolicyEngine::new(state.clone(), prot.clone(), dir.join("caps.json"));
+        let p = open(&dir, &vault);
         p.enable(Some(0));
         assert!(p.is_active());
         assert!(p.status().expires_at.is_none());
 
         // Restored as no-limit after a restart.
-        let p2 = PolicyEngine::new(state, prot, dir.join("caps.json"));
+        let p2 = open(&dir, &vault);
         assert!(p2.is_active());
         assert!(p2.status().expires_at.is_none());
 
@@ -618,18 +664,16 @@ mod tests {
 
     #[test]
     fn defaults_apply_when_no_file_exists() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = PolicyEngine::new(dir.join("ai_state"), dir.join("missing.json"), dir.join("caps.json"));
+        let (dir, vault) = fresh();
+        let p = open(&dir, &vault);
         assert!(p.is_protected("/root/.ssh/authorized_keys"));
         assert!(p.is_protected("/home/u/.ssh/config"));
     }
 
     #[test]
     fn defaults_cover_alternate_key_files() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = PolicyEngine::new(dir.join("ai_state"), dir.join("missing.json"), dir.join("caps.json"));
+        let (dir, vault) = fresh();
+        let p = open(&dir, &vault);
         assert!(p.is_protected("/root/.ssh/authorized_keys2"));
         assert!(p.is_protected("~/.ssh/authorized_keys2"));
         assert!(p.is_protected("/C:/ProgramData/ssh/administrators_authorized_keys"));
@@ -640,9 +684,8 @@ mod tests {
 
     #[test]
     fn windows_spellings_of_protected_files_still_match() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = PolicyEngine::new(dir.join("ai_state"), dir.join("missing.json"), dir.join("caps.json"));
+        let (dir, vault) = fresh();
+        let p = open(&dir, &vault);
         for path in [
             "/home/x/.ssh/authorized_keys.",
             "/home/x/.ssh/authorized_keys ",
@@ -690,21 +733,19 @@ mod tests {
 
     #[test]
     fn failed_policy_writes_are_reported_or_fail_safe() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let open = || PolicyEngine::new(dir.join("ai_state"), dir.join("protected.json"), dir.join("caps.json"));
-        let p = open();
-        p.enable(Some(0));
-        for tmp in ["ai_state.tmp", "caps.tmp", "protected.tmp"] {
-            std::fs::create_dir_all(dir.join(tmp)).unwrap();
-        }
+        let (dir, vault) = fresh();
+        let p = open(&dir, &vault);
+        p.enable(Some(30));
+        vault.lock();
 
         assert!(p.set_caps(AiCaps { list_secrets: false, ..AiCaps::default() }).is_err());
         assert!(p.caps().list_secrets);
         assert!(p.set_protected_paths(vec!["/srv/secret".into()]).is_err());
         assert_ne!(p.protected_paths(), vec!["/srv/secret".to_string()]);
+
+        vault.unlock("pw").unwrap();
         p.disable();
-        assert!(!open().is_active());
+        assert!(!open(&dir, &vault).is_active());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -717,7 +758,7 @@ mod tests {
         std::fs::create_dir_all(&data).unwrap();
         std::fs::create_dir_all(&other).unwrap();
         std::fs::write(data.join("vault.json"), b"{}").unwrap();
-        let p = PolicyEngine::new(data.join("ai_state"), data.join("protected.json"), data.join("caps.json"));
+        let p = PolicyEngine::new(data.clone(), Arc::new(Vault::new(data.join("vault.json"))));
 
         assert!(p.is_app_data(&data.join("vault.json")));
         assert!(p.is_app_data(&data.join("new.json")));
@@ -731,22 +772,14 @@ mod tests {
     }
 
     #[test]
-    fn policy_files_are_replaced_atomically() {
-        let dir = std::env::temp_dir().join(format!("kestral_pol_{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let open = || PolicyEngine::new(dir.join("ai_state"), dir.join("protected.json"), dir.join("caps.json"));
-        let p = open();
+    fn policy_changes_survive_a_restart() {
+        let (dir, vault) = fresh();
+        let p = open(&dir, &vault);
         p.set_caps(AiCaps { list_secrets: false, ..AiCaps::default() }).unwrap();
         p.set_protected_paths(vec!["/srv/secret".into()]).unwrap();
         p.enable(Some(0));
 
-        let leftovers = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "tmp"))
-            .count();
-        assert_eq!(leftovers, 0);
-        let again = open();
+        let again = open(&dir, &vault);
         assert!(!again.caps().list_secrets);
         assert_eq!(again.protected_paths(), vec!["/srv/secret".to_string()]);
         assert!(again.is_active());

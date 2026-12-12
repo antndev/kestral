@@ -51,7 +51,7 @@ import { WelcomeScreen } from "./ui/screens/WelcomeScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { CommandPalette, type PaletteAction } from "./ui/overlays/CommandPalette";
 import { AiStoppedDialog, ApprovalDialog, ConfirmDialog, HostKeyChangedDialog, HostKeyDialog, VisibleLine } from "./ui/overlays/Dialogs";
-import { iconBtn, pageBtn, whenLeft } from "./ui/kit";
+import { iconBtn, pageBtn, useExitFade, whenLeft } from "./ui/kit";
 
 // ------------------------------------------------------------------ theme
 
@@ -110,18 +110,25 @@ export default function RealApp() {
 type Toast = { id: number; kind: "info" | "error" | "ok"; text: string; sticky?: boolean };
 
 function Toasts({ items, onDismiss }: { items: Toast[]; onDismiss: (id: number) => void }) {
-  if (items.length === 0) return null;
   return (
     <div data-no-leave style={{ position: "fixed", right: 16, bottom: 16, zIndex: 100000, display: "flex", flexDirection: "column", gap: 8, maxWidth: 420 }}>
       {items.map((t) => (
-        <div key={t.id} role={t.kind === "error" ? "alert" : "status"} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 10px 10px 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", fontSize: 12 }}>
-          <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 5, flex: "none", borderRadius: "50%", background: t.kind === "error" ? "var(--err)" : t.kind === "ok" ? "var(--ok)" : "var(--accent)" }} />
-          <span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{t.text}</span>
-          <button type="button" aria-label="Dismiss" onClick={() => onDismiss(t.id)} style={{ ...iconBtn, width: 20, height: 20 }}>
-            <CloseIcon />
-          </button>
-        </div>
+        <ToastItem key={t.id} t={t} onDismiss={onDismiss} />
       ))}
+    </div>
+  );
+}
+
+function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: (id: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitFade(ref);
+  return (
+    <div ref={ref} data-anim="toast" role={t.kind === "error" ? "alert" : "status"} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 10px 10px 12px", border: "1px solid var(--line)", borderRadius: 8, background: "var(--bg)", boxShadow: "var(--shadow)", fontSize: 12 }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 5, flex: "none", borderRadius: "50%", background: t.kind === "error" ? "var(--err)" : t.kind === "ok" ? "var(--ok)" : "var(--accent)" }} />
+      <span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{t.text}</span>
+      <button type="button" aria-label="Dismiss" onClick={() => onDismiss(t.id)} style={{ ...iconBtn, width: 20, height: 20 }}>
+        <CloseIcon />
+      </button>
     </div>
   );
 }
@@ -259,6 +266,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
   const refreshHosts = useCallback(async () => {
     try {
       const list = await api.hostList();
+      hostsRef.current = list;
       setHosts(list);
       setSessions((ss) => ss.map((s) => ({ ...s, host: list.find((h) => h.id === s.host.id) ?? s.host })));
       setHostsError("");
@@ -378,7 +386,6 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
           if ([...kinds].some((k) => k !== "snippets")) void refreshHosts();
         }, 150);
       }),
-      listen<api.ForwardFailed>("forward-failed", (e) => toast("error", `Port forward ${e.payload.name} on ${e.payload.host} could not start: ${e.payload.error}`)),
       listen<api.HostKeySaveFailed>("hostkey-save-failed", (e) =>
         toast("error", `The host key of ${e.payload.host}:${e.payload.port} could not be saved (${e.payload.error}). You will be asked again on the next connection.`),
       ),
@@ -464,10 +471,12 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
     const shown = sessionsRef.current.find((s) => s.kind === "sftp" && s.shown === host.id);
     const open = shown ?? sessionsRef.current.find((s) => s.kind === "sftp" && s.host.id === host.id);
     if (open) {
-      leaveVault(() => {
-        if (!shown) setSessions((ss) => ss.map((s) => (s.tabId === open.tabId ? { ...s, openSeq: (s.openSeq ?? 0) + 1 } : s)));
-        setActiveTab(open.tabId);
-      });
+      gateAi([host.id], () =>
+        leaveVault(() => {
+          if (!shown) setSessions((ss) => ss.map((s) => (s.tabId === open.tabId ? { ...s, openSeq: (s.openSeq ?? 0) + 1 } : s)));
+          setActiveTab(open.tabId);
+        }),
+      );
       return;
     }
     gateAi([host.id], () =>
@@ -1192,8 +1201,7 @@ function Workspace({ theme, onLocked }: { theme: "dark" | "light"; onLocked: () 
           onEditorClose={() => setEditor(null)}
           onEditorSaved={(h, connect) => {
             setEditor(null);
-            void refreshHosts();
-            if (connect) openTerminal(h);
+            void refreshHosts().then(() => connect && openTerminal(h));
           }}
         />
       );

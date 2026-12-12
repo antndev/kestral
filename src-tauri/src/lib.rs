@@ -282,11 +282,7 @@ pub fn run() {
                 hosts: hosts.clone(),
                 identities: identities.clone(),
                 collections: Arc::new(collections::CollectionStore::new(vault.clone())),
-                policy: Arc::new(policy::PolicyEngine::new(
-                    base_dir.join("ai_state"),
-                    base_dir.join("protected_paths.json"),
-                    base_dir.join("ai_caps.json"),
-                )),
+                policy: Arc::new(policy::PolicyEngine::new(base_dir.clone(), vault.clone())),
                 approval: Arc::new(approval::ApprovalBroker::new(app.handle().clone())),
                 audit: audit.clone(),
                 ssh: Arc::new(ssh::SshManager::new(audit.clone(), hosts, identities)),

@@ -37,7 +37,7 @@ const CAPS: { key: keyof AiCaps; label: string; hint?: string; group: "read" | "
 
 const SKILL_LABELS = ["Install", "Installing…", "Remove", "Removing…", "Retry", "Checking…"];
 
-const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", gap: 6 };
+const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 };
 
 function Group({ title, note, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (

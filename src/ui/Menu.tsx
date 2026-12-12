@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { CheckIcon, DotsIcon } from "./icons";
+import { useExitFade } from "./kit";
 
 type MenuItem = {
   label: string;
@@ -98,6 +99,7 @@ export function ItemMenu<K>({ menu, label, items }: { menu: MenuState<K>; label:
 /** The one popup menu of the app: measured before it shows, flips to stay on screen, full keyboard support. */
 export function Menu({ anchor, label, items, onClose, align = "end", minWidth = 180 }: { anchor: MenuAnchor; label: string; items: MenuEntry[]; onClose(): void; align?: "start" | "end"; minWidth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
+  useExitFade(ref);
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const [active, setActive] = useState(-1);
   const prevFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null);

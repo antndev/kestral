@@ -313,7 +313,10 @@ async fn download(sftp: &SftpSession, remote: &str, local: &Path, x: &Xfer) -> R
     #[cfg(unix)]
     let remote_mode = rf.metadata().await.ok().and_then(|m| m.permissions).map(|m| m & 0o777);
     let mut lf = opts.open(&part).await.map_err(|e| ferr("create local file", e))?;
-    let pumped = pump(&mut rf, &mut lf, x).await;
+    let pumped = match pump(&mut rf, &mut lf, x).await {
+        Ok(n) if tokio::fs::try_exists(&target).await.unwrap_or(false) => lf.sync_all().await.map(|_| n).map_err(|e| ferr("save local file", e)),
+        other => other,
+    };
     drop(lf);
     let result = match pumped {
         Ok(n) => {
@@ -350,6 +353,12 @@ fn download_dir<'a>(
             .await
             .map_err(|e| ferr("create local dir", e))?;
         let entries = list(sftp, &remote).await?;
+        if let Some(e) = entries.iter().find(|e| !special(e) && !is_safe_component(&e.name)) {
+            return Err(AppError::Other(format!(
+                "{} has a name this computer cannot save, so nothing more was downloaded.",
+                e.path
+            )));
+        }
         if let Some(e) = case_clash(&entries) {
             return Err(AppError::Other(format!(
                 "{} has a twin that differs only in upper and lower case. This computer cannot keep both, so nothing more was downloaded.",
@@ -358,7 +367,10 @@ fn download_dir<'a>(
         }
         let mut total = 0u64;
         for e in entries {
-            if !is_safe_component(&e.name) || special(&e) || (e.is_symlink && !links_to_file(sftp, &e.path).await) {
+            if x.cancel.is_cancelled() {
+                return Err(AppError::Canceled);
+            }
+            if special(&e) || (e.is_symlink && !links_to_file(sftp, &e.path).await) {
                 continue;
             }
             let child = local.join(&e.name);
@@ -450,7 +462,10 @@ fn copy_dir<'a>(
         let _ = dst.create_dir(&to).await;
         let mut total = 0u64;
         for e in list(src, &from).await? {
-            if !is_safe_component(&e.name) || special(&e) || (e.is_symlink && !links_to_file(src, &e.path).await) {
+            if x.cancel.is_cancelled() {
+                return Err(AppError::Canceled);
+            }
+            if special(&e) || (e.is_symlink && !links_to_file(src, &e.path).await) {
                 continue;
             }
             let child = join(&to, &e.name);

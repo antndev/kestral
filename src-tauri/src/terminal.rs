@@ -298,11 +298,6 @@ pub async fn ssh_open_shell(
             None => reader.abort(),
         }
     }
-    if host.forwards.iter().any(|f| f.start_on_connect) {
-        let app = app.clone();
-        let host = host.clone();
-        tokio::spawn(async move { crate::forward::start_on_connect(&app, &host).await });
-    }
     let session = { sessions.0.lock().unwrap().get(&id).map(|h| h.session.clone()) };
     if let Some(session) = session {
         let app = app.clone();

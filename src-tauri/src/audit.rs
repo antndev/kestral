@@ -26,6 +26,16 @@ pub struct AuditEntry {
 
 const MAX_ENTRIES: usize = 5000;
 const MAX_LINES: usize = 20_000;
+const KEEP_RECENT: chrono::TimeDelta = chrono::TimeDelta::days(7);
+const HARD_CAP: usize = 100_000;
+
+// A burst of new entries never pushes out one from the last week, so a flood cannot hide an earlier action.
+fn trim(entries: &mut Vec<AuditEntry>) {
+    let cutoff = Utc::now() - KEEP_RECENT;
+    let surplus = entries.len().saturating_sub(MAX_ENTRIES);
+    let stale = entries[..surplus].iter().take_while(|e| e.timestamp < cutoff).count();
+    entries.drain(..stale.max(entries.len().saturating_sub(HARD_CAP)));
+}
 const DENIAL_WINDOW: Duration = Duration::from_secs(60);
 
 struct Throttle {
@@ -76,9 +86,9 @@ impl AuditLog {
 
         let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
         let total = lines.len();
-        let mut out = Vec::with_capacity(total.min(MAX_ENTRIES));
+        let mut out = Vec::with_capacity(total.min(HARD_CAP));
         let mut broken = 0usize;
-        for line in &lines[total.saturating_sub(MAX_ENTRIES)..] {
+        for line in &lines[total.saturating_sub(HARD_CAP)..] {
             match self.vault.open_envelope(line.as_bytes()) {
                 Ok((plain, _)) => match serde_json::from_slice::<AuditEntry>(&plain) {
                     Ok(entry) => out.push(entry),
@@ -103,15 +113,13 @@ impl AuditLog {
             }
             out.push(entry);
         }
-        let len = out.len();
-        if len > MAX_ENTRIES {
-            out.drain(0..len - MAX_ENTRIES);
-        }
+        trim(&mut out);
+        let kept = out.len();
         *self.entries.lock().unwrap() = out;
 
         self.line_count.store(total, Ordering::SeqCst);
-        if total > MAX_LINES {
-            self.compact_locked();
+        if total > MAX_LINES.max(2 * kept) {
+            self.compact_locked(kept);
         }
     }
 
@@ -205,19 +213,17 @@ impl AuditLog {
             self.defer(entry.clone());
         }
 
-        {
+        let kept = {
             let mut entries = self.entries.lock().unwrap();
             entries.push(entry);
-            let len = entries.len();
-            if len > MAX_ENTRIES {
-                entries.drain(0..len - MAX_ENTRIES);
-            }
-        }
+            trim(&mut entries);
+            entries.len()
+        };
 
         // Keep the on-disk file bounded during a long-running session, not only
         // at the next startup.
-        if written && self.line_count.fetch_add(1, Ordering::SeqCst) + 1 > MAX_LINES {
-            self.compact_locked();
+        if written && self.line_count.fetch_add(1, Ordering::SeqCst) + 1 > MAX_LINES.max(2 * kept) {
+            self.compact_locked(kept);
         }
     }
 
@@ -315,7 +321,7 @@ impl AuditLog {
     }
 
     // Caller must hold disk_lock.
-    fn compact_locked(&self) {
+    fn compact_locked(&self, kept: usize) {
         let raw = match std::fs::read_to_string(&self.path) {
             Ok(r) => r,
             Err(e) => {
@@ -324,7 +330,7 @@ impl AuditLog {
             }
         };
         let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        let keep = &lines[lines.len().saturating_sub(MAX_ENTRIES)..];
+        let keep = &lines[lines.len().saturating_sub(kept.max(MAX_ENTRIES))..];
         let mut buf = String::with_capacity(raw.len());
         for line in keep {
             buf.push_str(line);
@@ -400,6 +406,31 @@ mod tests {
     }
 
     #[test]
+    fn a_flood_never_pushes_out_an_entry_from_the_last_week() {
+        let entry = |command: &str, days: i64| AuditEntry {
+            id: command.into(),
+            timestamp: Utc::now() - chrono::TimeDelta::days(days),
+            host_id: String::new(),
+            host_name: String::new(),
+            command: command.into(),
+            decision: "allowed".into(),
+            exit_status: None,
+            success: true,
+            detail: None,
+        };
+        let mut recent = vec![entry("rm -rf /srv", 1)];
+        recent.extend((0..MAX_ENTRIES + 10).map(|_| entry("true", 0)));
+        trim(&mut recent);
+        assert_eq!(recent[0].command, "rm -rf /srv");
+
+        let mut old = vec![entry("uptime", 30)];
+        old.extend((0..MAX_ENTRIES).map(|_| entry("true", 30)));
+        trim(&mut old);
+        assert_eq!(old.len(), MAX_ENTRIES);
+        assert_eq!(old[0].command, "true");
+    }
+
+    #[test]
     fn a_torn_line_and_a_deferred_entry_survive_without_a_restart() {
         let dir = std::env::temp_dir().join(format!("kestral_audit_{}", random_token()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -440,7 +471,7 @@ mod tests {
 
         vault.lock();
         log.clear();
-        log.compact_locked();
+        log.compact_locked(0);
         assert_eq!(lines(), 2, "compaction while locked keeps the file");
 
         log.line_count.store(MAX_LINES, Ordering::SeqCst);

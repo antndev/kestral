@@ -96,6 +96,10 @@ pub fn export(services: &Services, password: &str, parts: Parts, mut local: Sett
         known_hosts: String::new(),
         settings: None,
     };
+    let unreadable = (parts.hosts.then(|| services.hosts.warning()).flatten()).or(parts.snippets.then(|| services.snippets.warning()).flatten());
+    if let Some(w) = unreadable {
+        return Err(AppError::Other(format!("Nothing was exported: {w}")));
+    }
     if parts.hosts {
         for meta in services.vault.list_secrets()? {
             let value = services.vault.get_secret(&meta.id)?;
@@ -119,7 +123,7 @@ pub fn export(services: &Services, password: &str, parts: Parts, mut local: Sett
         bundle.settings = Some(local);
     }
 
-    let plaintext = Zeroizing::new(serde_json::to_vec(&bundle)?);
+    let plaintext = crate::vault::sealed_json(&bundle)?;
     crate::vault::seal_with_password(&plaintext, password)
 }
 
@@ -213,7 +217,7 @@ fn import_hosts(services: &Services, bundle: &Bundle, report: &mut ImportReport)
         i.auth = remap_auth(i.auth, &remap, &HashMap::new());
         let old = i.id.to_string();
         if let Some(cur) = current_identities.iter().find(|c| c.id == i.id) {
-            if cur.name == i.name && cur.username == i.username && cur.auth == i.auth {
+            if cur.username == i.username && cur.auth == i.auth {
                 identity_ids.insert(old);
                 continue;
             }
@@ -282,6 +286,13 @@ fn plan_secrets(secrets: &[ExportedSecret], existing: &HashMap<String, Zeroizing
     for s in secrets {
         let raw = Zeroizing::new(b64().decode(&s.value).map_err(|_| AppError::Crypto)?);
         let existing_val = existing.get(&s.id).map(|z| z.as_slice());
+        if existing_val != Some(raw.as_slice()) {
+            if let Some((same, _)) = existing.iter().find(|(_, v)| v.as_slice() == raw.as_slice()) {
+                remap.insert(s.id.clone(), same.clone());
+                skipped += 1;
+                continue;
+            }
+        }
         match plan_secret(&s.id, raw.as_slice(), existing_val, &mut used) {
             SecretAction::Skip => skipped += 1,
             SecretAction::Add(final_id) => {
@@ -426,6 +437,24 @@ mod tests {
         let value_of = |id: &str| to_add.iter().find(|(i, _, _)| i == id).map(|(_, _, v)| v.clone()).unwrap();
         assert_eq!(value_of(a1), b"A1");
         assert_eq!(value_of("x-2"), b"A2");
+    }
+
+    #[test]
+    fn a_secret_already_imported_under_another_id_is_reused() {
+        let secret = |id: &str, value: &[u8]| ExportedSecret {
+            id: id.into(),
+            kind: SecretKind::PrivateKey,
+            value: b64().encode(value),
+        };
+        let mut existing = HashMap::new();
+        existing.insert("id_ed25519".to_string(), Zeroizing::new(b"MAC".to_vec()));
+        existing.insert("id_ed25519-2".to_string(), Zeroizing::new(b"PC".to_vec()));
+
+        let (to_add, remap, skipped) = plan_secrets(&[secret("id_ed25519", b"PC")], &existing).unwrap();
+
+        assert!(to_add.is_empty());
+        assert_eq!(skipped, 1);
+        assert_eq!(remap.get("id_ed25519").map(String::as_str), Some("id_ed25519-2"));
     }
 
     #[test]

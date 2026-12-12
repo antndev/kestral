@@ -4,7 +4,7 @@ import { addedLabel } from "../../api";
 import type { ApprovalRequest, HostKeyChanged, HostKeyRequest, KnownHostEntry } from "../../api";
 import { IS_MAC, MONO, errText } from "../mock";
 import { CheckIcon, CopyIcon, CpuIcon, ShieldIcon, WarningIcon } from "../icons";
-import { Actions, Spinner, dangerBtn, errLine, pageBtn, primaryBtn, useAlive } from "../kit";
+import { Actions, Spinner, dangerBtn, errLine, pageBtn, primaryBtn, useAlive, useExitFade } from "../kit";
 
 /* ---------- modal layer: topmost-only Escape, focus trap, focus restore ---------- */
 
@@ -130,8 +130,11 @@ export function Overlay({
   // Only a press that starts and ends on the backdrop closes, so selecting text
   // inside the dialog and releasing outside does not dismiss it.
   const downOnBackdrop = useRef(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useExitFade(ref);
   return (
     <div
+      ref={ref}
       data-anim="overlay"
       data-align={align}
       onMouseDown={(e) => {

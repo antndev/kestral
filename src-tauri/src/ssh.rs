@@ -244,6 +244,8 @@ impl client::Handler for ClientHandler {
     ) -> std::result::Result<(), Self::Error> {
         if let Some(ctx) = &self.agent {
             tokio::spawn(crate::agent::serve(channel.into_stream(), ctx.clone()));
+        } else {
+            let _ = channel.close().await;
         }
         Ok(())
     }

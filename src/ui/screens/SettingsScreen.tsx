@@ -92,7 +92,7 @@ type Page = (typeof PAGES)[number];
 const PAGE_KEY = "kestral-settings-page";
 
 const field: CSSProperties = { width: 240, height: 32, padding: "0 8px", border: "1px solid var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", gap: 10 };
+const ctlBox: CSSProperties = { width: 240, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10 };
 const groupHead: CSSProperties = { margin: "18px 0 8px", fontSize: 12, fontWeight: 500, color: "var(--text-2)" };
 const kbd: CSSProperties = { display: "inline-block", minWidth: 10, padding: "0 5px", border: "1px solid var(--line)", borderRadius: 4, fontFamily: "inherit", fontSize: 11, lineHeight: "18px", color: "var(--text-2)", textAlign: "center" };
 

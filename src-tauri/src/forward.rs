@@ -9,8 +9,6 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use russh::{client, ChannelMsg};
-use serde::Serialize;
-use tauri::{Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use uuid::Uuid;
@@ -547,25 +545,4 @@ async fn shutdown(a: Active) {
     .await;
 }
 
-#[derive(Serialize, Clone)]
-struct ForwardFailed {
-    host: String,
-    name: String,
-    error: String,
-}
 
-pub async fn start_on_connect(app: &tauri::AppHandle, host: &Host) {
-    let forwards = app.state::<ForwardManager>();
-    let state = app.state::<crate::state::AppState>();
-    let Ok(host) = state.services.hosts.get(host.id) else { return };
-    if crate::commands::ensure_reviewed(&state.services, &host).is_err() {
-        return;
-    }
-    let running = forwards.active_ids();
-    for f in host.forwards.iter().filter(|f| f.start_on_connect && !running.contains(&f.id)) {
-        if let Err(e) = forwards.start(&state.services.ssh, &host, &state.services.vault, f).await {
-            let name = if f.name.trim().is_empty() { format!("port {}", f.local_port) } else { f.name.clone() };
-            let _ = app.emit("forward-failed", ForwardFailed { host: host.name.clone(), name, error: e.to_string() });
-        }
-    }
-}

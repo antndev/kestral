@@ -8,12 +8,11 @@ import { ConfirmDialog } from "../overlays/Dialogs";
 import { ItemMenu, MoreButton, useMenu, type MenuState } from "../Menu";
 import { Stable } from "../Stable";
 import { Segmented } from "../SegGroup";
-import { AddButton, StatusDot, linkBtn, dangerBtn, field as fieldStyle, fieldLabel, DetailHead, EditFooter, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, useLeave, whenLeft, type Fact } from "../kit";
+import { AddButton, StatusDot, dangerBtn, fieldLabel, DetailHead, EditFooter, EmptyState, ListHead, Facts, List, ListFilter, ListItem, ScreenHeader, SplitView, arrowNav, muted, oneLine, pageBtn, primaryBtn, srOnly, tabular, useAlive, useLeave, whenLeft, type Fact } from "../kit";
 import { Select } from "../Select";
 
 const formLabel: CSSProperties = { ...fieldLabel, ...oneLine };
 const input: CSSProperties = { width: "100%", height: 32, padding: "0 10px", borderWidth: 1, borderStyle: "solid", borderColor: "var(--line)", borderRadius: 6, background: "var(--bg-sunken)", color: "var(--text)", boxSizing: "border-box" };
-const webLink: CSSProperties = { ...linkBtn, flex: "none", height: 18, lineHeight: "18px", whiteSpace: "nowrap" };
 const formGrid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 };
 const addrPair: CSSProperties = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 84px", gap: 10 };
 
@@ -86,7 +85,6 @@ interface Draft {
   destHost: string;
   destPort: string;
   autostart: boolean;
-  startOnConnect: boolean;
 }
 
 function draftOf(r: Row): Draft {
@@ -101,11 +99,10 @@ function draftOf(r: Row): Draft {
     destHost: remote ? r.f.local_host || "127.0.0.1" : kind === "dynamic" ? "" : r.f.remote_host,
     destPort: remote ? String(r.f.local_port) : kind === "dynamic" ? "" : String(r.f.remote_port),
     autostart: r.f.autostart,
-    startOnConnect: !!r.f.start_on_connect,
   };
 }
 
-const blankDraft = (hostId: string): Draft => ({ name: "", kind: "local", listenHost: "127.0.0.1", listenPort: "", hostId, destHost: "localhost", destPort: "", autostart: false, startOnConnect: false });
+const blankDraft = (hostId: string): Draft => ({ name: "", kind: "local", listenHost: "127.0.0.1", listenPort: "", hostId, destHost: "localhost", destPort: "", autostart: false });
 
 const sameDraft = (a: Draft, b: Draft) => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
 
@@ -122,10 +119,7 @@ function exposureOf(d: Draft): { text: string; title: string } | null {
     : { text: "Reachable from your network", title: "Use 127.0.0.1 to keep it on this computer." };
 }
 
-type StartMode = "manual" | "open" | "connect" | "both";
-const START_MODES: StartMode[] = ["manual", "open", "connect"];
-const START_LABEL: Record<StartMode, string> = { manual: "Manually", open: "When Kestral opens", connect: "When the host connects", both: "When Kestral opens or the host connects" };
-const startModeOf = (d: Draft): StartMode => (d.autostart ? (d.startOnConnect ? "both" : "open") : d.startOnConnect ? "connect" : "manual");
+type StartMode = "manual" | "open";
 
 const At = ({ addr, where }: { addr: string; where: string }) => (
   <span title={`${addr} on ${where}`}>
@@ -173,7 +167,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
   const [selId, setSelId] = useState<string | null>(null);
   const [newDraft, setNewDraft] = useState<{ id: string; draft: Draft } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Row | null>(null);
-  const [review, setReview] = useState<{ r: Row; changed: boolean; seq: number } | null>(null);
+  const [review, setReview] = useState<{ r: Row; changed: boolean; seq: number; openAfter?: string } | null>(null);
   const reviewSeq = useRef(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [filter, setFilter] = useState("");
@@ -247,23 +241,26 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
     });
   }
 
-  async function toggle(r: Row, checked = false) {
+  async function toggle(r: Row, checked = false, openAfter?: string) {
     const id = r.f.id;
     if (pending[id]) return;
     const on = active.has(id);
     if (!on && r.f.ai_edited) {
-      setReview({ r, changed: false, seq: ++reviewSeq.current });
+      setReview({ r, changed: false, seq: ++reviewSeq.current, openAfter });
       return;
     }
     if (!on && !checked && onConfirmHosts) {
-      onConfirmHosts([r.host.id], () => void toggle(r, true));
+      onConfirmHosts([r.host.id], () => void toggle(r, true, openAfter));
       return;
     }
     setPending((p) => ({ ...p, [id]: on ? "stop" : "start" }));
     setRowErr((e) => ({ ...e, [id]: "" }));
     try {
       if (on) await api.forwardStop(r.host.id, id);
-      else await api.forwardStart(r.host.id, id);
+      else {
+        await api.forwardStart(r.host.id, id);
+        if (openAfter) void openUrl(openAfter).catch(() => {});
+      }
     } catch (e) {
       if (alive.current) setRowErr((p) => ({ ...p, [id]: errText(e) }));
     }
@@ -276,7 +273,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
       });
   }
 
-  async function confirmReview(rv: { r: Row }): Promise<boolean> {
+  async function confirmReview(rv: { r: Row; openAfter?: string }): Promise<boolean> {
     const ok = await api.forwardMarkReviewed(rv.r.host.id, rv.r.f);
     const fresh = await api.hostList();
     onHostsChanged();
@@ -286,10 +283,10 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
     const f = host?.forwards.find((x) => x.id === rv.r.f.id);
     if (!host || !f) throw new Error("This rule no longer exists.");
     if (!ok) {
-      setReview({ r: { host, f }, changed: true, seq: ++reviewSeq.current });
+      setReview({ r: { host, f }, changed: true, seq: ++reviewSeq.current, openAfter: rv.openAfter });
       return false;
     }
-    void toggle({ host, f });
+    void toggle({ host, f }, false, rv.openAfter);
     return true;
   }
 
@@ -373,7 +370,7 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
                           else itemRefs.current.delete(it.id);
                         }}
                         icon={<ForwardIcon />}
-                        badge={<StatusDot status={on ? "ok" : err ? "err" : "idle"} />}
+                        badge={<StatusDot status={pending[it.id] ? "warn" : on ? "ok" : err ? "err" : "idle"} />}
                         title={
                           <span title={it.name}>
                             {it.name}
@@ -433,6 +430,9 @@ export function PortForwardingScreen({ hosts: hostsProp, onHostsChanged, onConfi
               onFormOpen={setFormOpen}
               onToggle={() => {
                 if (current) void toggle(current);
+              }}
+              onBrowse={(url) => {
+                if (current) void toggle(current, false, url);
               }}
               onDelete={() => setConfirmDelete(current)}
               onCancel={() => {
@@ -507,6 +507,7 @@ function RuleDetail({
   menu,
   onFormOpen,
   onToggle,
+  onBrowse,
   onDelete,
   onCancel,
   onSaved,
@@ -527,6 +528,7 @@ function RuleDetail({
   menu: MenuState<string>;
   onFormOpen(open: boolean): void;
   onToggle(): void;
+  onBrowse(url: string): void;
   onDelete(): void;
   onCancel(): void;
   onSaved(id: string, hosts: Host[], restartErr: string | null): void;
@@ -597,7 +599,7 @@ function RuleDetail({
       const cur = h?.forwards.find((f) => f.id === id);
       if (!h) throw new Error("That host no longer exists.");
       if (!cur) throw new Error("This rule no longer exists.");
-      const updated: PortForward = { ...cur, autostart: m === "open" || m === "both", start_on_connect: m === "connect" || m === "both" };
+      const updated: PortForward = { ...cur, autostart: m === "open" };
       const next = { ...h, forwards: h.forwards.map((f) => (f.id === id ? updated : f)) };
       await api.hostUpdate(next);
       onSaved(id, fresh.map((x) => (x.id === next.id ? next : x)), null);
@@ -640,8 +642,8 @@ function RuleDetail({
     }
     if (clash) setFormWarn(`"${ruleName(clash.f)}" on ${clash.host.name} uses this port too, so only one can run at a time.`);
 
-    const base: PortForward = row?.f ?? { id, name: "", local_host: "", local_port: 0, remote_host: "", remote_port: 0, autostart: false, kind, start_on_connect: false };
-    const merged: PortForward = { ...base, name: draft.name.trim(), kind, autostart: draft.autostart, start_on_connect: draft.startOnConnect };
+    const base: PortForward = row?.f ?? { id, name: "", local_host: "", local_port: 0, remote_host: "", remote_port: 0, autostart: false, kind };
+    const merged: PortForward = { ...base, name: draft.name.trim(), kind, autostart: draft.autostart };
     const updated: PortForward =
       kind === "remote"
         ? { ...merged, remote_host: listenHost, remote_port: lport, local_host: destHost, local_port: dport }
@@ -727,6 +729,7 @@ function RuleDetail({
 
   const web = row ? webUrl(row.f) : null;
   const openWeb = (url: string) => void openUrl(url).catch((e) => setFormErr(errText(e)));
+  const browse = (url: string) => (active ? openWeb(url) : onBrowse(url));
   const exposure = exposureOf(draft);
   const msg: { tone: "err" | "warn" | "muted"; text: string; title?: string } | null = formErr
     ? { tone: "err", text: formErr }
@@ -768,16 +771,7 @@ function RuleDetail({
   const locked = saving || (!!row && !!pending);
 
   const sub = row && (
-    <>
-      <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
-        <span title={statusText} style={oneLine}>{statusText}</span>
-      </span>
-      {web && (
-        <button type="button" disabled={!active} onClick={() => openWeb(web)} style={{ ...webLink, visibility: active ? "visible" : "hidden" }}>
-          Open in browser
-        </button>
-      )}
-    </>
+    <span title={statusText} style={oneLine}>{statusText}</span>
   );
 
   if (!editMode && row && saved) {
@@ -795,6 +789,11 @@ function RuleDetail({
               <button type="button" onClick={onToggle} disabled={busy} style={primaryBtn}>
                 <Stable text={toggleLabel} alts={["Start", "Stop", "Starting…", "Stopping…"]} />
               </button>
+              {web && (
+                <button type="button" disabled={busy} onClick={() => browse(web)} style={pageBtn}>
+                  Open in browser
+                </button>
+              )}
               <button ref={editRef} type="button" aria-label={`Edit ${title}`} onClick={startEdit} style={pageBtn}>
                 Edit
               </button>
@@ -809,7 +808,7 @@ function RuleDetail({
             items={(_, fromButton) => [
               !fromButton && { label: toggleLabel, disabled: busy, onSelect: onToggle },
               !fromButton && { label: "Edit…", onSelect: startEdit },
-              active && web ? { label: "Open in browser", onSelect: () => openWeb(web) } : false,
+              !fromButton && web ? { label: "Open in browser", disabled: busy, onSelect: () => browse(web) } : false,
               null,
               { label: "Delete rule", danger: true, disabled: locked, title: pending ? "Wait until the tunnel has started or stopped" : undefined, onSelect: onDelete },
             ]}
@@ -823,15 +822,13 @@ function RuleDetail({
                   "Start",
                   <Select
                     aria-label="Start"
-                    value={startModeOf(saved)}
+                    value={saved.autostart ? "open" : "manual"}
                     disabled={saving}
+                    quiet
                     onChange={(e) => void saveStart(e.target.value as StartMode)}
-                    style={{ ...fieldStyle, width: 200, maxWidth: "100%", height: 28, marginLeft: "auto" }}
                   >
-                    {START_MODES.map((m) => (
-                      <option key={m} value={m}>{START_LABEL[m]}</option>
-                    ))}
-                    {startModeOf(saved) === "both" && <option value="both">{START_LABEL.both}</option>}
+                    <option value="manual">Manually</option>
+                    <option value="open">When Kestral opens</option>
                   </Select>,
                 ],
                 ["Reachable", reachOf(saved, hostName)],
